@@ -38,15 +38,15 @@ def authenticate() -> None:
 
 def load_snapshots() -> list[dict]:
     url = secret("SUPABASE_URL").rstrip("/")
-    key = secret("SUPABASE_SERVICE_ROLE_KEY")
+    key = secret("SUPABASE_SECRET_KEY") or secret("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
-        st.error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured in Streamlit secrets.")
+        st.error("SUPABASE_URL and SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY) must be configured in Streamlit secrets.")
         st.stop()
     try:
         response = requests.get(
             f"{url}/rest/v1/edge_latest_snapshots",
             params={"select": "symbol,payload,updated_at", "order": "symbol.asc"},
-            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            headers={"apikey": key, **({} if key.startswith("sb_secret_") else {"Authorization": f"Bearer {key}"})},
             timeout=12,
         )
         response.raise_for_status()
