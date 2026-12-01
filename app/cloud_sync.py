@@ -12,7 +12,7 @@ IST = ZoneInfo("Asia/Kolkata")
 def publish_snapshots(snapshots: dict[str, dict]) -> tuple[bool, str]:
     """Publish latest per-symbol snapshots to Supabase. Uses a server-side secret only."""
     url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
-    key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    key = (os.getenv("SUPABASE_SECRET_KEY", "") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")).strip()
     if not url and not key:
         return False, "cloud sync not configured"
     if not url or not key:
@@ -30,8 +30,8 @@ def publish_snapshots(snapshots: dict[str, dict]) -> tuple[bool, str]:
             f"{url}/rest/v1/edge_latest_snapshots",
             params={"on_conflict": "symbol"},
             headers={
-                "apikey": key,
-                "Authorization": f"Bearer {key}",
+                **{"apikey": key},
+                **({} if key.startswith("sb_secret_") else {"Authorization": f"Bearer {key}"}),
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates,return=minimal",
             },
