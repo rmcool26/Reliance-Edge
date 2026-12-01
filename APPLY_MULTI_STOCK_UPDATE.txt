@@ -1,0 +1,21 @@
+RELIANCE EDGE MULTI-STOCK V1.3 — APPLY UPDATE
+
+This is an overlay update for the existing C:\Reliance-Edge installation.
+
+1. Close the existing engine and dashboard windows with Ctrl+C.
+2. Back up the project folder from PowerShell:
+   Copy-Item C:\Reliance-Edge C:\Reliance-Edge_Backup_MultiStock -Recurse
+3. Extract this ZIP directly into C:\Reliance-Edge and choose Replace existing files.
+4. Do NOT delete or replace .env, .venv, or data. They are not included in this package.
+5. Do NOT rerun setup_windows.bat or connect_upstox.bat. Your Upstox token and Python environment remain in place.
+6. Run: .\.venv\Scripts\python.exe scripts\run_tests.py
+   Expected: Ran 23 tests ... OK
+7. Run check_connection.bat and confirm all five symbols resolve and return option contracts/chains.
+8. Run run_once.bat for a five-stock one-cycle report.
+9. Run start_all.bat. Dashboard: http://127.0.0.1:8501
+
+V1 universe: RELIANCE, HDFCBANK, TMPV, INFY, DIVISLAB. Each symbol gets its own news, fundamentals, market, technical, options, strategy, risk and data-quality report.
+
+Paper-only safeguards: one portfolio-wide open position, two entries/day by default, one lot maximum. No broker order endpoint is implemented.
+
+The 23 tests are offline/mocked validation. They do not verify your personal Upstox token or prove strategy profitability.

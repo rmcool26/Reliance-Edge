@@ -1,0 +1,11 @@
+RELIANCE Edge Dashboard Fix v1.2
+
+1. Close the old dashboard terminal (Ctrl+C), but keep the engine terminal running if it is already working.
+2. Extract this ZIP into C:\Reliance-Edge and overwrite the included files.
+3. Double-click start_dashboard.bat to start only the dashboard, or start_all.bat to start both engine and dashboard.
+4. Wait for Streamlit to print that the app is available at http://127.0.0.1:8501.
+5. Open http://127.0.0.1:8501 in Chrome.
+
+Headless mode suppresses Streamlit's first-run email prompt. The dashboard remains available outside market hours and displays the latest saved snapshot with a market-closed notice.
+
+Troubleshooting: see docs/DASHBOARD_TROUBLESHOOTING.md.

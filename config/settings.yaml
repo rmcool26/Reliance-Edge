@@ -1,0 +1,99 @@
+app:
+  name: "RELIANCE Edge Multi-Stock Intelligence"
+  timezone: "Asia/Kolkata"
+  # Legacy fallback remains for existing single-symbol tools and historical records.
+  underlying_key: "NSE_EQ|INE002A01018"
+  nifty_key: "NSE_INDEX|Nifty 50"
+  india_vix_key: "NSE_INDEX|India VIX"
+  isin: "INE002A01018"
+  symbol: "RELIANCE"
+  db_path: "data/reliance_edge.db"
+
+# V1 universe selected from a 1 Dec 2026 active-stock-options screen: original RELIANCE anchor plus HDFCBANK, TMPV, INFY and DIVISLAB.
+# This is a point-in-time shortlist, not a permanent ranking. Live option-chain filters can reject any symbol.
+# Equity instrument keys and ISINs are resolved from Upstox at startup; do not hardcode F&O tokens.
+universe:
+  - symbol: "RELIANCE"
+    name: "Reliance Industries"
+    news_aliases: ["Reliance Industries", "RIL", "Jio Platforms", "Reliance Retail", "Reliance New Energy"]
+    news_query: '"Reliance Industries" OR RIL OR "Jio Platforms" OR "Reliance Retail"'
+    official_url: "https://www.ril.com/investor/resource-center/corporate-announcements"
+  - symbol: "HDFCBANK"
+    name: "HDFC Bank"
+    news_aliases: ["HDFC Bank", "HDFCBANK"]
+    news_query: '"HDFC Bank" OR HDFCBANK'
+  - symbol: "TMPV"
+    name: "Tata Motors Passenger Vehicles"
+    news_aliases: ["Tata Motors Passenger Vehicles", "Tata Motors PV", "TMPV"]
+    news_query: '"Tata Motors Passenger Vehicles" OR TMPV'
+  - symbol: "INFY"
+    name: "Infosys"
+    news_aliases: ["Infosys", "INFY"]
+    news_query: 'Infosys OR INFY'
+  - symbol: "DIVISLAB"
+    name: "Divi’s Laboratories"
+    news_aliases: ["Divi's Laboratories", "Divis Laboratories", "Divi's Lab", "DIVISLAB"]
+    news_query: "\"Divi's Laboratories\" OR \"Divis Laboratories\" OR DIVISLAB"
+
+polling:
+  quote_seconds: 10
+  candles_seconds: 30
+  option_chain_seconds: 30
+  news_seconds: 300
+  fundamentals_hours: 24
+  error_backoff_seconds: 20
+
+news:
+  max_age_hours: 36
+  max_items_per_source: 50
+  rss_feeds:
+    - name: "NSE Corporate Announcements"
+      url: "https://archives.nseindia.com/content/RSS/Online_announcements.xml"
+      trust: 1.0
+      kind: "official_exchange"
+    - name: "BusinessLine"
+      url: "https://www.thehindubusinessline.com/feeder/default.rss"
+      trust: 0.72
+      kind: "publisher"
+    - name: "Business Standard"
+      url: "https://www.business-standard.com/rss/home_page_top_stories.rss"
+      trust: 0.72
+      kind: "publisher"
+    - name: "NDTV Business"
+      url: "https://feeds.feedburner.com/ndtvprofit-latest"
+      trust: 0.68
+      kind: "publisher"
+  google_news_query: '"Reliance Industries" OR RIL'
+  official_ril_url: "https://www.ril.com/investor/resource-center/corporate-announcements"
+
+strategy:
+  weights:
+    news: 0.25
+    technical: 0.40
+    market: 0.20
+    fundamentals: 0.15
+  signal_threshold: 0.58
+  minimum_data_quality: 0.85
+  minimum_news_score_abs: 0.10
+  require_news_for_entry: true
+  no_entry_before: "09:30"
+  no_new_entry_after: "14:45"
+  force_exit_at: "15:20"
+  minimum_candles: 25
+  minimum_option_volume: 100
+  minimum_option_oi: 1000
+  maximum_spread_pct: 0.025
+  preferred_delta_min: 0.35
+  preferred_delta_max: 0.65
+  avoid_expiry_within_days: 1
+
+paper:
+  enabled: true
+  max_open_positions: 1
+  max_entries_per_day: 2
+  stop_loss_pct: 0.20
+  target_pct: 0.35
+  assumed_lots: 1
+  max_lots: 1
+  max_premium_per_trade_inr: 0.0
+  transaction_cost_per_side_inr: 0.0
