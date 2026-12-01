@@ -25,7 +25,7 @@ Do not deploy app/dashboard.py. That is the Windows-local dashboard and reads th
 
 1. Create a project at https://supabase.com/.
 2. Open SQL Editor and run supabase_schema.sql from this branch.
-3. In Project Settings → API, copy the Project URL and the service_role secret. This key is highly privileged. Keep it only in the local .env and Streamlit app Secrets; never commit or expose it in browser code.
+3. In Project Settings → API Keys, create two separate Secret keys (new keys begin sb_secret_): one for the local Windows publisher and one for the Streamlit server. These are highly privileged and bypass RLS. Keep them only in local .env and Streamlit app Secrets; never commit or expose them in browser code. If you only have the legacy service_role JWT, the code supports it too.
 
 ## 3. Configure Streamlit app Secrets
 
