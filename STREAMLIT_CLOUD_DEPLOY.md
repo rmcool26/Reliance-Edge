@@ -32,17 +32,17 @@ Do not deploy app/dashboard.py. That is the Windows-local dashboard and reads th
 In Streamlit Community Cloud → app Settings → Secrets, add:
 
     SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
-    SUPABASE_SERVICE_ROLE_KEY = "YOUR_SERVICE_ROLE_SECRET"
+    SUPABASE_SECRET_KEY = "YOUR_STREAMLIT_SERVER_SECRET_KEY"
     DASHBOARD_PASSWORD = "CHOOSE_A_LONG_UNIQUE_PASSWORD"
 
-The key is used only by the server-side Python process to SELECT snapshots. It is not sent to the browser. The dashboard password provides an additional login gate.
+This key is used only by the server-side Python process to SELECT snapshots. It is not sent to the browser. The dashboard password provides an additional login gate. For legacy JWT-based keys, use SUPABASE_SERVICE_ROLE_KEY instead.
 
 ## 4. Configure the Windows engine
 
 In C:\Reliance-Edge\.env add:
 
     SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-    SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_SECRET
+    SUPABASE_SECRET_KEY=YOUR_LOCAL_ENGINE_SECRET_KEY
 
 Do not upload .env. Restart the local engine. Each multi-stock cycle should print:
 
@@ -69,3 +69,4 @@ The Upstox market engine still runs on your Windows PC. Keep the PC online and e
 - Never commit .env, Upstox tokens, the Supabase service-role key, SQLite data, .venv or logs.
 - The repository may be made private after Streamlit is connected; keep Community Cloud repository access enabled.
 - If a key was ever committed to GitHub, revoke and rotate it immediately.
+\n## Supabase API key header compatibility\n\nThe integration supports the new `sb_secret_...` key format and legacy `service_role` JWT. New secret keys are sent as the `apikey` header only; the legacy JWT also uses `Authorization: Bearer`. Prefer the new format.\n
