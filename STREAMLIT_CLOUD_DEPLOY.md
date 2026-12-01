@@ -1,52 +1,71 @@
-# RELIANCE Edge remote dashboard deployment
+# RELIANCE Edge — Streamlit Community Cloud deployment
 
-## Correct Streamlit Community Cloud settings
+## Important: use Community Cloud, not the local Deploy button
+
+The Deploy control inside your local Streamlit app tries to identify a Git remote for the local folder. It does not deploy your local app by itself. Create the hosted app at https://share.streamlit.io/ and select this GitHub repository.
+
+## Deployment settings
+
+- Repository: rmcool26/Reliance-Edge
+- Branch: deploy/cloud-dashboard
+- Main file: app/cloud_dashboard.py
+- Python: 3.12
+- Dependencies: requirements.txt at repository root
+
+Do not deploy app/dashboard.py. That is the Windows-local dashboard and reads the local SQLite database. The cloud viewer reads mirrored snapshots from Supabase.
+
+## 1. Connect GitHub to Streamlit
+
+1. Open https://share.streamlit.io/ and sign in with GitHub.
+2. In GitHub account settings → Applications, ensure Streamlit Community Cloud is authorized for rmcool26/Reliance-Edge. If the app asks for repository access, grant it.
+3. If your GitHub App installation uses selected repositories, explicitly add Reliance-Edge.
+4. Return to Streamlit Community Cloud and refresh the repository list.
+
+## 2. Configure Supabase
+
+1. Create a project at https://supabase.com/.
+2. Open SQL Editor and run supabase_schema.sql from this branch.
+3. In Project Settings → API, copy the Project URL and the service_role secret. This key is highly privileged. Keep it only in the local .env and Streamlit app Secrets; never commit or expose it in browser code.
+
+## 3. Configure Streamlit app Secrets
+
+In Streamlit Community Cloud → app Settings → Secrets, add:
+
+    SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
+    SUPABASE_SERVICE_ROLE_KEY = "YOUR_SERVICE_ROLE_SECRET"
+    DASHBOARD_PASSWORD = "CHOOSE_A_LONG_UNIQUE_PASSWORD"
+
+The key is used only by the server-side Python process to SELECT snapshots. It is not sent to the browser. The dashboard password provides an additional login gate.
+
+## 4. Configure the Windows engine
+
+In C:\Reliance-Edge\.env add:
+
+    SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+    SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_SECRET
+
+Do not upload .env. Restart the local engine. Each multi-stock cycle should print:
+
+    [cloud-sync] mirrored 5 symbol snapshots
+
+If sync fails, the local engine continues to work and prints a cloud-sync warning. Check the URL, key and SQL table if that happens.
+
+## 5. Create the hosted app
+
+At https://share.streamlit.io/ choose:
 
 - Repository: rmcool26/Reliance-Edge
 - Branch: deploy/cloud-dashboard
 - Main file path: app/cloud_dashboard.py
-- Python: 3.12 (if selectable)
 
-Do not deploy app/dashboard.py: it imports the local SQLite engine configuration and expects the local Windows .env/database.
+Deploy. The remote dashboard includes the five-stock overview, each stock's agent analysis, option candidate, decision reasoning, news, risk and paper state. It cannot place broker orders.
 
-## 1. Connect GitHub to Streamlit
+## 6. Keep snapshots fresh
 
-1. Sign in at https://share.streamlit.io/ with GitHub.
-2. If deployment says the code is not connected to a remote GitHub repository, click Connect to GitHub / Manage app permissions.
-3. Authorize Streamlit Community Cloud for the account rmcool26 and grant access to repository Reliance-Edge. If using selected repositories only, explicitly select this repository.
-4. Return to Create app and refresh the repository selector.
-
-## 2. Create the app
-
-Repository: rmcool26/Reliance-Edge
-Branch: deploy/cloud-dashboard
-Main file: app/cloud_dashboard.py
-
-## 3. Supabase setup
-
-1. Create a Supabase project.
-2. Open SQL Editor and run supabase_schema.sql.
-3. In Streamlit app Settings → Secrets, add:
-   SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
-   SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
-   DASHBOARD_PASSWORD = "choose-a-long-unique-password"
-
-Do not put the Supabase service-role key in Streamlit secrets. The remote dashboard only needs the anon/publishable key for SELECT; RLS blocks anonymous writes.
-
-## 4. Local engine writer setup
-
-The local Windows engine needs the service-role secret to publish snapshots. Keep it only in C:\Reliance-Edge\.env. Never commit or paste it into GitHub/chat.
-
-Add:
-SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
-
-The engine sync code must be installed separately from the local overlay described in the release notes. Until it prints a successful sync message and rows appear in edge_latest_snapshots, the cloud dashboard will show “No snapshots have reached the cloud yet”.
+The Upstox market engine still runs on your Windows PC. Keep the PC online and engine running during market hours. The remote dashboard remains accessible if the PC stops, but it will show the last successful snapshots. It does not run the Upstox collector in Community Cloud.
 
 ## Security
 
-- Keep the GitHub repository private (recommended).
-- Never commit .env, Upstox token, service-role key, SQLite database, .venv or logs.
-- Rotate any secret that was ever committed.
-- Use only the anon/publishable key in the remote dashboard.
-- The dashboard password protects the UI, but is not a substitute for RLS.
+- Never commit .env, Upstox tokens, the Supabase service-role key, SQLite data, .venv or logs.
+- The repository may be made private after Streamlit is connected; keep Community Cloud repository access enabled.
+- If a key was ever committed to GitHub, revoke and rotate it immediately.
