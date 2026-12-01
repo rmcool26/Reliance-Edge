@@ -5,4 +5,4 @@ __pycache__/
 data/*.db
 data/*.sqlite*
 data/*.log
-.streamlit/
+.streamlit/secrets.toml

@@ -14,6 +14,7 @@ from app.indicators import candles_to_frame, technical_agent
 from app.agents import market_agent, fundamentals_agent, option_agent, data_quality_agent, risk_agent
 from app.strategy import strategy_agent
 from app.paper import paper_agent
+from app.cloud_sync import publish_snapshots
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -283,6 +284,12 @@ class MultiSymbolEngine:
         results = {}
         for symbol, engine in self.engines.items():
             results[symbol] = engine.cycle(allow_background=allow_background, shared_context=shared_context)
+        # Optional remote mirror. Local analysis and paper trading remain independent of cloud availability.
+        ok, detail = publish_snapshots(results)
+        if ok:
+            print(f"[cloud-sync] {detail}")
+        elif detail != "cloud sync not configured":
+            print(f"[cloud-sync] not updated: {detail}")
         return results
 
     def run_forever(self):

@@ -83,3 +83,8 @@ Do not lower liquidity or data-quality filters to force trades. A quiet symbol o
 ## Disclaimer
 
 This is experimental decision-support software, not a promise of profitable options trading or personalized financial advice. Signal scores are not probabilities. Keep it paper-only until there are enough forward observations across symbols and market regimes to estimate expectancy after realistic costs.
+
+
+## Streamlit Community Cloud remote dashboard
+
+A separate read-only remote dashboard is available on the `deploy/cloud-dashboard` branch. It reads published snapshots from Supabase; the Windows machine continues to run the Upstox engine. Follow [STREAMLIT_CLOUD_DEPLOY.md](STREAMLIT_CLOUD_DEPLOY.md). Do not deploy the local `app/dashboard.py` entry point to Community Cloud.
