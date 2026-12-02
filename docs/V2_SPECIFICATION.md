@@ -1,0 +1,50 @@
+# RELIANCE Edge V2 — Research Specification
+
+## Frozen baseline
+- Five-stock universe: RELIANCE, HDFCBANK, TMPV, INFY, DIVISLAB.
+- Intraday long options only; paper execution only; no overnight positions.
+- Entry: completed 5-minute candle. Context: completed 15-minute trend and daily levels.
+- Candle confirmation: immediately following completed 5-minute candle must close beyond the pattern candle extreme.
+- Hybrid news: verified, relevant and timestamp-eligible catalyst plus price action.
+- Research: historical underlying testing plus prospective archive of actual option premiums.
+- Production live branch, V1 settings, database and runtime remain untouched.
+
+## Pattern library
+Directional patterns: bullish/bearish engulfing, hammer, shooting star, morning star and evening star. Doji and inside bar are context-only. Mathematical definitions are versioned. A directional pattern waits for the next completed bar; bullish confirmation requires close above the pattern bar high, bearish confirmation requires close below the pattern bar low. No next bar means PENDING; failure means EXPIRED.
+
+## Research models
+A: V1-style EMA 9/21 plus session VWAP underlying-direction baseline.
+B: confirmed candlestick patterns.
+C: confirmed patterns plus completed 15m and daily trend, VWAP location and relative volume.
+D: Model C plus verified timestamp-eligible directional news.
+
+The historical backtester reports underlying points and explicitly labels results as an underlying-direction proxy, not options P&L. Prospective option-premium results require actual bid/ask/Greeks observations.
+
+## Proposed research score
+Initial weights only: news 15, 15m trend 20, price location 15, pattern 20, VWAP/momentum 10, relative volume 10, market/sector 10. The 70-point threshold is a research candidate, not a probability or production setting. Hard gates cannot be offset by score.
+
+## Backtest controls
+- Use only completed candles.
+- Confirmation bar is the immediately following 5m bar.
+- Underlying proxy fills at the next bar open after confirmation.
+- Model D news must be verified and published no later than the 5m confirmation bar close.
+- Use configurable per-side costs.
+- Archive configuration and dataset hashes.
+- Use chronological train/validation/locked-test splits and walk-forward windows before making strategy claims.
+- Intraday positions must be closed at each session boundary; no overnight carry.
+
+## Data splits
+Proposed: 2022–2024 development; 2025 validation; 2026-01 through 2026-11 locked test. Verify coverage, symbol history, corporate actions and calendar completeness first. Do not optimize on the locked test.
+
+## Option-premium research
+Archive symbol, contract, expiry, timestamp, underlying, bid/ask and quantities, LTP, volume, OI, IV, delta, gamma, theta and vega. Entry buys at ask and exit sells at bid. Missing bid remains unresolved; never substitute LTP or a fabricated mark.
+
+## Risk controls before V2 paper activation
+Set rupee premium cap, daily loss cap, realistic transaction-cost model, session-end reconciliation and maximum holding time. Do not carry V1's zero premium cap into V2. Unresolved exit quotes must be flagged and block new entries pending reconciliation.
+
+## Acceptance gates
+1. Software: exact symbol mapping, complete candle validation, no repainting/lookahead, reproducible runs and pattern tests.
+2. Historical: at least 100 aggregate OOS trades as an initial screening floor; target 30 occurrences/pattern where feasible; positive net expectancy after modeled costs; PF above 1.15 as a screening hurdle; persistence across at least two rolling windows. Insufficient sample means inconclusive.
+3. Options: actual prospective quotes/Greeks, ask-side entry, bid-side exit, fees/slippage and valid exits.
+4. Forward paper: 60–90 sessions or longer if sample inadequate; no overnight positions; portfolio limits and EOD reconciliation.
+These are research hurdles, not claims of profitability.
