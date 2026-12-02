@@ -1,0 +1,34 @@
+version: "2.0.0-research"
+mode: "RESEARCH_ONLY"
+production_enabled: false
+universe: [RELIANCE, HDFCBANK, TMPV, INFY, DIVISLAB]
+trading:
+  style: intraday
+  instrument: long_options_only
+  entry_timeframe: 5m
+  trend_timeframe: 15m
+  context_timeframe: 1d
+  candle_confirmation: next_completed_5m_bar
+  require_verified_news_catalyst: true
+  execution: paper_only
+  overnight_positions: false
+patterns:
+  enabled: [BULLISH_ENGULFING, BEARISH_ENGULFING, HAMMER, SHOOTING_STAR, MORNING_STAR, EVENING_STAR]
+  context_only: [DOJI_CONTEXT, INSIDE_BAR_CONTEXT]
+  confirmation: immediate_next_completed_bar_close_beyond_pattern_extreme
+research_score:
+  weights: {news: 15, trend15: 20, price_location: 15, pattern: 20, vwap_momentum: 10, relative_volume: 10, market_sector: 10}
+  minimum_candidate_score: 70
+  note: "Initial research parameters only; not production settings or profitability claims."
+backtest:
+  models: [A, B, C, D]
+  cost_bps_per_side: 5
+  max_hold_bars: 8
+  train_period: ["2022-01-01", "2024-12-31"]
+  validation_period: ["2025-01-01", "2025-12-31"]
+  locked_test_period: ["2026-01-01", "2026-11-30"]
+  minimum_aggregate_oos_trades: 100
+  preferred_minimum_pattern_occurrences: 30
+storage:
+  database: data/v2/research.db
+  option_archive: forward_quotes_only
