@@ -16,6 +16,7 @@ def _identified_text(item:dict[str,Any])->str:
 def build_overview_row(item:dict[str,Any])->dict[str,Any]:
     """Compact V1-style row; detailed evidence remains available in the stock expander."""
     p5=item.get("pattern") or {}
+    entry_candidate=item.get("entry_pattern_candidate") or {}
     p15=item.get("analysis_pattern") or {}
     option=item.get("option") or {}
     news=item.get("news") or {}
@@ -42,6 +43,8 @@ def build_overview_row(item:dict[str,Any])->dict[str,Any]:
     analysis_text=f"{trend15} · {analysis_pattern}"
     if confirmed5:
         entry_text=f"{p5.get('pattern')} confirmed {p5.get('confirmation_at','—')}"
+    elif entry_candidate:
+        entry_text=f"{entry_candidate.get('pattern')} {entry_candidate.get('direction')} · {entry_candidate.get('status')} (not entry-ready)"
     else:
         entry_text="Waiting for aligned 5m next-bar confirmation"
 
