@@ -73,3 +73,10 @@ These are research hurdles, not claims of profitability.
 - A matching 5m directional pattern confirmed by the next completed 5m candle is required for SETUP WATCH. A 5m pattern against the 15m direction is NO TRADE.
 - The compact overview includes the finding column (15m/5m patterns, news event and other observed context); full factor evidence is in the stock expander.
 - Paper entry and broker orders remain disabled. The current news classifier is not a fact-verification service, so the verified-news hard gate remains closed until an independent verification pipeline is implemented and tested.
+
+
+## Current-day candle and feed timestamp correction — 2026-12-03
+- Minute history for 5m/15m is requested only through the previous trading date. Current-day 5m/15m candles are fetched from Upstox Historical Candle Data V3 Intraday endpoint and merged with historical candles.
+- Daily candles are requested through the previous date, sorted oldest-to-newest and restricted to completed sessions before EMA context is calculated.
+- The scanner records per-stock history diagnostics: historical and current-day rows, completed 5m/15m/daily rows and today's completed 5m rows. The detailed stock expander displays these counts.
+- V3 quote freshness uses local `received_at` for receipt age and compares `current_ts` as source-clock evidence. Up to 5 seconds of source clock lead is tolerated and shown separately; greater lead, missing timestamps or stale source events block the quote. Displayed feed ages are never negative.
