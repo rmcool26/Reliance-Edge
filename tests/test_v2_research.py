@@ -7,6 +7,7 @@ from v2.patterns import detect_patterns
 from v2.features import enrich_ohlcv
 from v2.backtest import run_backtest
 from v2.option_execution import replay_long_option
+from v2.research_strategy import model_signal
 
 class PatternTests(unittest.TestCase):
     def frame(self,rows):
@@ -74,5 +75,25 @@ class OptionReplayTests(unittest.TestCase):
         r=replay_long_option(q,symbol="RELIANCE",instrument_key="NSE_FO|TEST",signal_time="2026-01-01T03:45:00Z",
             exit_time="2026-01-01T03:50:00Z",quantity=500)
         self.assertEqual(r.status,"UNRESOLVED"); self.assertIsNone(r.exit_bid); self.assertIsNone(r.net_pnl)
+
+    def test_session_boundary_does_not_confirm_pattern(self):
+        df = pd.DataFrame({
+            "ts": ["2026-01-01T09:25:00+05:30", "2026-01-02T09:15:00+05:30"],
+            "open": [99.5, 99.5], "high": [100, 103], "low": [95, 99.4],
+            "close": [99.4, 102.5], "volume": [1500, 1800],
+        })
+        events = [e for e in detect_patterns(df) if e.pattern == "HAMMER"]
+        self.assertTrue(events)
+        self.assertEqual(events[0].status, "EXPIRED_SESSION_BOUNDARY")
+
+    def test_research_score_news_sign_matches_trade_direction(self):
+        from v2.patterns import PatternEvent
+        pattern = PatternEvent("HAMMER", "BULLISH", 1, "t", 10, 8, 9.8, 2, "t2", 10.2, "CONFIRMED", 8)
+        bull = model_signal("D", direction="BULLISH", pattern=pattern, trend15=1, price_location=1,
+            vwap_momentum=1, relative_volume=1, market_sector=1, news_score=0.8, news_verified=True)
+        bear = model_signal("D", direction="BEARISH", pattern=pattern, trend15=-1, price_location=-1,
+            vwap_momentum=-1, relative_volume=1, market_sector=-1, news_score=0.8, news_verified=True)
+        self.assertGreater(bull.score, bear.score)
+        self.assertFalse(bear.entry_allowed)
 
 if __name__=="__main__": unittest.main(verbosity=2)
