@@ -155,12 +155,14 @@ if signal_path.exists():
                         st.write(f"• {reason}")
                     st.divider()
         else:
-            st.info("No per-stock scan has been generated. Run the V2 shadow scanner during the market session.")
+            st.info("No per-stock scan has been generated. The five watchlist rows below show NO CURRENT SCAN.")
+            st.dataframe(build_overview([]),width="stretch",hide_index=True)
         st.caption("SETUP WATCH is observational only. It is not a buy instruction. V2 paper entry and all broker orders remain disabled.")
     except Exception as exc:
         st.error(f"Could not read latest V2 shadow decision report: {type(exc).__name__}: {exc}")
 else:
     st.info("No V2 shadow decision report yet. Run scripts\\run_v2_shadow.py --once during market hours to generate one.")
+    st.dataframe(build_overview([]),width="stretch",hide_index=True)
 
 st.subheader("Latest observed option quotes")
 st.dataframe(latest,width="stretch",hide_index=True)
