@@ -57,10 +57,16 @@ Models C/D need matching 15m and daily files. Model D also needs a timestamped n
 
 
 ## V2 decision-release status (current)
-- Branch contains V3 live-feed collection and a V3-to-option-replay archive bridge. Automated parser, storage and stale-tick tests pass, but the complete stream has not yet been exercised on the user's Windows machine with a current Upstox token.
-- A 60-second shadow scan may record SETUP WATCH or NO TRADE and complete contract evidence. It cannot place orders and must not be treated as an instruction to enter.
-- News phrase scoring only passes a primary issuer/exchange domain headline that matches a small deterministic event phrase. No independent factual verification or historical news dataset exists yet.
+- Branch contains V3 live-feed collection and a V3-to-option-replay archive bridge. The user has started the feed on Windows with the configured Upstox account; the 2026-12-03 log shows continuous saved message batches and the four scheduled task states are as expected. Per-instrument freshness still needs confirmation from the corrected dashboard.
+- A 60-second shadow scan records SETUP WATCH or NO TRADE. The user screenshot shows all five watchlist rows present and NO TRADE decisions at that capture time. It cannot place orders and must not be treated as an instruction to enter.
+- News phrase classification is displayed as an unverified research clue only. The live hybrid-news hard gate now requires verified=true; the phrase classifier by itself cannot pass it. No independent factual verification pipeline or historical news dataset is complete yet.
 - Fundamentals are cached context only, not an intraday signal.
-- Option exit grid is a research replay of observed V3 regular-session quotes. It is not statistically approved until sufficient independent trades, out-of-sample selection, full statutory charges and prospective validation are completed.
-- Risk values are zero and release switches are false. No numeric stop, target, lot quantity or rupee loss is approved.
+- The prepared historical data is visible in the dashboard, but walk_forward_v2.py has not yet been run (the dashboard showed no report). The option exit grid also has no report yet. Both outputs must be generated and reviewed; the option grid remains unapproved until sufficient independent trades, out-of-sample selection, full statutory charges and prospective validation are completed.
+- Risk values are zero and release switches are false. No numeric stop, target, lot quantity or rupee loss is approved. A paper-position ledger, portfolio exposure enforcement, daily loss lock and EOD reconciliation are not implemented.
 - Production V1 branch `live` remains unchanged.
+
+
+## Dashboard operation update — 2026-12-03
+- V2 dashboard now uses @st.fragment(run_every=10), matching V1's automatic 10-second refresh; no manual refresh click is required.
+- Feed-health reads SQLite rows using sqlite3.Row (fix for the tuple-to-dict ValueError), shows index/underlying/active-option feed coverage, and groups quote archive records by timestamp basis and source.
+- Latest V3 feed log is visible in the dashboard.
