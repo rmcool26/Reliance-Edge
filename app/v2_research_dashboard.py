@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
+from v2.decision_summary import build_overview
 
 ROOT=Path(__file__).resolve().parents[1]
 DB=ROOT/"data"/"v2"/"research.db"
@@ -130,28 +131,32 @@ if signal_path.exists():
             st.info(summary)
         else:
             st.warning(summary)
-        decision_rows=[]
-        for item in signal_report.get("symbols",[]):
-            decision_rows.append({
-                "Symbol":item.get("symbol"),
-                "Decision":item.get("decision"),
-                "Directional bias":item.get("directional_bias"),
-                "Candidate":item.get("candidate"),
-                "Research score (not probability)":item.get("score"),
-                "Option":(item.get("option") or {}).get("trading_symbol"),
-                "Paper entry eligible":item.get("paper_entry_eligible",False),
-            })
-        if decision_rows:
-            st.dataframe(pd.DataFrame(decision_rows),width="stretch",hide_index=True)
-            with st.expander("Decision explanations and failed gates"):
-                for item in signal_report.get("symbols",[]):
-                    st.markdown(f"**{item.get('symbol')} — {item.get('decision')}**")
-                    st.write("Pattern:",(item.get("pattern") or {}).get("pattern","—"))
-                    st.write("Gate status:",item.get("gates") or {})
+        decision_items=signal_report.get("symbols",[])
+        if decision_items:
+            overview=build_overview(decision_items)
+            st.dataframe(overview,width="stretch",hide_index=True)
+            st.caption("Scroll horizontally for contract, quote, entry, invalidation and risk columns. Numeric option SL/target remain blocked until option-premium backtesting approves an exit model.")
+            with st.expander("Full analysis by stock — contract, evidence and failed gates",expanded=False):
+                for item in decision_items:
+                    st.markdown(f"**{item.get('symbol')} — {item.get('decision','NO TRADE')}**")
+                    st.write("Underlying:",item.get("underlying") or "Unavailable")
+                    st.write("Pattern and next-bar confirmation:",item.get("pattern") or "No confirmed pattern")
+                    st.write("15-minute trend:",item.get("trend15_label","Unavailable"))
+                    st.write("Previous completed daily trend:",item.get("daily_trend_label","Unavailable"))
+                    st.write("News evidence:",item.get("news") or "Unavailable")
+                    st.write("Market context:",item.get("market_context") or signal_report.get("market_context") or "Unavailable")
+                    st.write("Selected option contract:",item.get("option") or "No contract passed selection")
+                    st.write("Hard-gate status:",item.get("gates") or {})
+                    st.write("Entry trigger:",item.get("entry_trigger","Not available"))
+                    st.write("Option stop:",item.get("option_stop_loss","NOT VALIDATED"))
+                    st.write("Option target:",item.get("option_target","NOT VALIDATED"))
+                    st.write("Quantity / max loss:",item.get("quantity","NOT APPROVED"),"/",item.get("max_loss_inr","NOT APPROVED"))
                     for reason in item.get("reasons",[]):
                         st.write(f"• {reason}")
                     st.divider()
-        st.caption("WATCH is a research direction only. It is not a buy recommendation. V2 paper entry is disabled until the research release and rupee risk budgets are approved.")
+        else:
+            st.info("No per-stock scan has been generated. Run the V2 shadow scanner during the market session.")
+        st.caption("SETUP WATCH is observational only. It is not a buy instruction. V2 paper entry and all broker orders remain disabled.")
     except Exception as exc:
         st.error(f"Could not read latest V2 shadow decision report: {type(exc).__name__}: {exc}")
 else:
