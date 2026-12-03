@@ -24,13 +24,15 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Chronological train/validation/locked-test underlying proxy runner (`scripts/walk_forward_v2.py`).
 - Option-premium stop/target replay grid (`scripts/backtest_option_premiums_v2.py`) using only V3 regular-session timestamps, ask entries, bid exits and unresolved missing quotes.
 - Dashboard panels for feed health, walk-forward results and option-premium grid.
-- Unit tests cover patterns, session confirmation, indicator alignment, market calendar, market-feed parsing, quote freshness, V3-to-option-archive mapping, replay and release gates.
+- Cached Upstox quarterly income statement and key ratios displayed as non-intraday fundamental context.
+- Conservative primary-source headline event classifier; external publisher headlines remain manual-review only and news is never labelled fact-verified.
+- Unit tests cover patterns, session confirmation, indicator alignment, market calendar, market-feed parsing, quote freshness, V3-to-option-archive mapping, fundamental cache, headline classification, replay and release gates.
 
 ## Five-stock decision overview
 
 The V2 monitor shows one row for each watchlist stock and includes spot/last-trade time, 5m candle and confirmation time, 15m/daily context, news-source status, NIFTY/VIX, selected CE/PE contract, instrument key, bid/ask and sizes, spread, volume/OI, delta/IV, one-lot premium, entry trigger, underlying invalidation, SL/target, quantity, maximum rupee loss, R:R, alert expiry and blocked reasons.
 
-The current scanner is shadow-only. "SETUP WATCH" is not an instruction to buy. The hybrid news gate is deliberately blocked until a timestamped source is classified and corroborated; the live scanner does not yet have a completed fundamentals scoring agent. Numeric option SL/target and quantity remain unapproved until option-premium walk-forward testing and risk-budget approval. It has no broker order methods.
+The current scanner is shadow-only. "SETUP WATCH" is not an instruction to buy. Upstox quarterly fundamentals and key ratios are cached and displayed as financial context, not as a validated intraday scoring factor. The hybrid news gate uses conservative phrase rules only for issuer/exchange primary-source headlines; this is not semantic fact verification. Numeric option SL/target and quantity remain unapproved until option-premium walk-forward testing, full charge modeling and risk-budget approval. It has no broker order methods.
 
 See [V2 decision desk specification](docs/V2_DECISION_DASHBOARD_SPEC.md) and [Upstox live feed requirements](docs/V2_DECISION_DASHBOARD_SPEC.md#live-feed-architecture).
 
@@ -100,4 +102,4 @@ Run premium exit grid only after regular-session V3 history and shadow alerts ha
 .\.venv\Scripts\python.exe scripts\backtest_option_premiums_v2.py --cost-bps-per-side 5
 ```
 
-The premium grid is research only. Before approval it still needs a complete statutory charge model, sufficient independent trade samples, out-of-sample rule selection and 60–90 prospective sessions. Risk budgets remain zero; no BUY CE/BUY PE execution instruction or paper entry is enabled.
+The premium grid is research only. Before approval it still needs a complete statutory charge model, sufficient independent trade samples, out-of-sample rule selection and 60–90 prospective sessions. Historical news-event ingestion and TMPV corporate-action reconciliation also remain release blockers. Risk budgets remain zero; no BUY CE/BUY PE execution instruction or paper entry is enabled.
