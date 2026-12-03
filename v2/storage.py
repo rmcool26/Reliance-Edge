@@ -302,10 +302,11 @@ class ResearchStore:
                 WHERE instrument_key=? ORDER BY received_at DESC,id DESC LIMIT 1""",(instrument_key,)).fetchone()
             return dict(row) if row else None
 
-    def save_market_feed_event(self, event_type: str, detail: str = "") -> None:
+    def save_market_feed_event(self, event_type: str, detail: str = "", received_at: str | None = None) -> None:
+        timestamp=received_at or datetime.now(timezone.utc).isoformat()
         with self.connect() as con:
             con.execute("INSERT INTO market_feed_events(received_at,event_type,detail) VALUES(?,?,?)",
-                (datetime.now(timezone.utc).isoformat(),event_type,detail[:2000]))
+                (timestamp,event_type,detail[:2000]))
 
     def latest_market_feed_event(self):
         with self.connect() as con:
