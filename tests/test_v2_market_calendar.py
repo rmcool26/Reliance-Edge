@@ -22,6 +22,11 @@ class MarketCalendarTests(unittest.TestCase):
     def test_exchange_holiday_closed(self):
         state,reason=session_state(datetime(2026,12,25,11,0,tzinfo=IST),{"2026-12-25":"Christmas"})
         self.assertEqual(state,"CLOSED"); self.assertEqual(reason,"Christmas")
+    def test_unknown_calendar_year_fails_closed(self):
+        state,reason=session_state(datetime(2027,1,4,10,0,tzinfo=IST),{"2026-12-25":"Christmas"})
+        self.assertEqual(state,"CLOSED")
+        self.assertIn("No NSE holiday calendar loaded",reason)
+
     def test_csv_holiday_loader(self):
         from pathlib import Path
         path=Path(__file__).resolve().parents[1]/"config"/"nse_holidays_2026.csv"
