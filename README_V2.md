@@ -21,6 +21,14 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Research-only data preparation (`scripts/prepare_research_history_v2.py`) preserves raw files and excludes whole affected intraday sessions in prepared copies.
 - Unit tests cover patterns, session confirmation, indicator alignment, market calendar, model prerequisites and option fills.
 
+## Five-stock decision overview
+
+The V2 monitor shows one row for each watchlist stock and includes spot/last-trade time, 5m candle and confirmation time, 15m/daily context, news-source status, NIFTY/VIX, selected CE/PE contract, instrument key, bid/ask and sizes, spread, volume/OI, delta/IV, one-lot premium, entry trigger, underlying invalidation, SL/target, quantity, maximum rupee loss, R:R, alert expiry and blocked reasons.
+
+The current scanner is shadow-only. "SETUP WATCH" is not an instruction to buy. Numeric option SL/target and quantity remain unapproved until option-premium walk-forward testing and risk-budget approval. It has no broker order methods.
+
+See [V2 decision desk specification](docs/V2_DECISION_DASHBOARD_SPEC.md) and [Upstox live feed requirements](docs/V2_DECISION_DASHBOARD_SPEC.md#live-feed-architecture).
+
 ## Local V2 monitor dashboard
 
 Run `scripts\\start_v2_dashboard.bat` from the V2 project folder. It opens a read-only local monitor at `http://127.0.0.1:8502` showing the option archive, quote quality, prepared-history manifest, validation report and collector log. It is not hosted publicly and does not generate BUY CE/BUY PE signals.
