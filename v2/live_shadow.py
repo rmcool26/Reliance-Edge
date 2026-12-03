@@ -288,6 +288,7 @@ def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
     min_oi=int(cfg.get("strategy",{}).get("minimum_option_oi",1000))
     max_spread=float(cfg.get("strategy",{}).get("maximum_spread_pct",.025))
     max_age=float(cfg.get("v2_option_filters",{}).get("maximum_live_quote_age_seconds",5))
+    max_skew=float(cfg.get("v2_option_filters",{}).get("maximum_future_feed_clock_skew_seconds",5))
     candidates=[]
     for row in chain:
         opt=row.get(preferred_field) or {}
@@ -316,7 +317,7 @@ def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
                 "rest_snapshot_ask":(opt.get("market_data") or {}).get("ask_price"),
                 "quote_timestamp_basis":"REST chain snapshot only; not eligible for entry",
                 "feed_reason":"No fresh V3 quote yet."}
-        tick,reason=_fresh_feed_quote(store,key,now,max_age)
+        tick,reason=_fresh_feed_quote(store,key,now,max_age,max_skew)
         if not tick: continue
         bid,ask=tick.get("best_bid"),tick.get("best_ask")
         bid_qty,ask_qty=tick.get("bid_qty"),tick.get("ask_qty")
@@ -346,8 +347,9 @@ def _read_market_context(store,cfg,now):
     app=cfg.get("app",{})
     filters=cfg.get("v2_option_filters",{})
     max_age=float(filters.get("maximum_market_feed_age_seconds",10))
-    nifty,nreason=_fresh_feed_quote(store,app["nifty_key"],now,max_age)
-    vix,vreason=_fresh_feed_quote(store,app["india_vix_key"],now,max_age)
+    max_skew=float(filters.get("maximum_future_feed_clock_skew_seconds",5))
+    nifty,nreason=_fresh_feed_quote(store,app["nifty_key"],now,max_age,max_skew)
+    vix,vreason=_fresh_feed_quote(store,app["india_vix_key"],now,max_age,max_skew)
     if not nifty or not vix:
         return {"available":False,"score":0,"nifty":None,"vix":None,"reason":f"NIFTY: {nreason}; India VIX: {vreason}"}
     nprice=nifty.get("ltp"); prev=nifty.get("close_price"); vix_value=vix.get("ltp")
@@ -410,8 +412,10 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         result["fundamentals"]=load_fundamentals(
             api,symbol,equity.get("isin"),now,ROOT/"data"/"v2"/"research"/"fundamentals_cache.json"
         )
-        max_spot_age=float(cfg.get("v2_option_filters",{}).get("maximum_underlying_feed_age_seconds",5))
-        stock_quote,feed_reason=_fresh_feed_quote(store,key,now,max_spot_age)
+        filters=cfg.get("v2_option_filters",{})
+        max_spot_age=float(filters.get("maximum_underlying_feed_age_seconds",5))
+        max_future_skew=float(filters.get("maximum_future_feed_clock_skew_seconds",5))
+        stock_quote,feed_reason=_fresh_feed_quote(store,key,now,max_spot_age,max_future_skew)
         if not stock_quote:
             result["gates"]["underlying_feed_fresh"]=False
             result["reasons"].append(f"Underlying live feed gate failed: {feed_reason}"); return result
@@ -421,28 +425,32 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         result["underlying"]={"spot":spot,"last_trade_time":stock_quote.get("last_trade_time"),
             "feed_current_ts":stock_quote.get("current_ts"),"feed_age_seconds":stock_quote.get("feed_age_seconds"),
             "quote_source":"Upstox Market Data Feed V3 full mode"}
-        start=now.date()-timedelta(days=28); daily_start=now.date()-timedelta(days=180)
-        raw5=api.candles_range(key,start,now.date(),interval=5)
-        raw15=api.candles_range(key,start,now.date(),interval=15)
-        encoded_key=quote(key,safe="")
-        daily_payload=api.get(f"/v3/historical-candle/{encoded_key}/days/1/{now.date().isoformat()}/{daily_start.isoformat()}")
-        rawd=(daily_payload.get("data") or {}).get("candles") or []
-        b5=_completed(_candles_frame(raw5),5,now); b15=_completed(_candles_frame(raw15),15,now); bd=_candles_frame(rawd)
-        if b5.empty or b15.empty or bd.empty:
-            result["reasons"].append("Insufficient completed 5m/15m/daily candles."); return result
-        local5=b5[pd.to_datetime(b5.ts,utc=True).dt.tz_convert(IST).dt.date==now.date()].reset_index(drop=True)
-        if len(b5)<60 or len(b15)<55 or len(bd)<55 or local5.empty:
+        b5,b15,bd,local5,candle_diagnostics=_load_completed_session_candles(api,key,now)
+        result["candle_diagnostics"]=candle_diagnostics
+        daily_frame=bd.copy()
+        if b5.empty or b15.empty or daily_frame.empty:
             result["gates"]["history"]=False
-            result["reasons"].append("Insufficient completed 5m/15m/daily history or today's 5m bars."); return result
+            result["reasons"].append(
+                "Candle API returned an empty timeframe: "
+                f"5m={len(b5)}, 15m={len(b15)}, daily={len(daily_frame)}; "
+                "check Upstox historical/intraday candle responses."
+            )
+            return result
+        if len(b5)<60 or len(b15)<55 or len(daily_frame)<55 or local5.empty:
+            result["gates"]["history"]=False
+            result["reasons"].append(
+                "Insufficient candle history for the agreed 15m/5m plan: "
+                f"completed 5m={len(b5)} (need 60), completed 15m={len(b15)} (need 55), "
+                f"completed daily={len(daily_frame)} (need 55), today's completed 5m={len(local5)}. "
+                "Current-day bars are sourced from Upstox Intraday Candle V3."
+            )
+            return result
         # 15m is the analysis timeframe; completed 5m candles are used only for entry timing.
         trend15,trend15_reason=_trend(b15)
         result["trend15_label"]=trend15_reason
         analysis_direction="BULLISH" if trend15>0 else "BEARISH" if trend15<0 else "NO CLEAR BIAS"
         result["directional_bias"]=analysis_direction
 
-        daily_frame=bd.copy()
-        daily_frame["ts"]=pd.to_datetime(daily_frame.ts,utc=True,errors="coerce")
-        daily_frame=daily_frame[pd.to_datetime(daily_frame.ts,utc=True).dt.tz_convert(IST).dt.date<now.date()]
         daily_trend,daily_reason=_trend(daily_frame) if len(daily_frame)>=55 else (0,"Insufficient previous completed daily history")
         result["daily_trend_label"]=daily_reason
 
