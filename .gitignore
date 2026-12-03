@@ -6,3 +6,6 @@ data/*.db
 data/*.sqlite*
 data/*.log
 .streamlit/secrets.toml
+
+# V2 generated history, research DB and backtest outputs
+/data/v2/
