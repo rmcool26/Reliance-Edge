@@ -10,6 +10,7 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
     market = item.get("market_context") or {}
     underlying = item.get("underlying") or {}
     fundamentals = item.get("fundamentals") or {}
+    technical = item.get("technical_context") or {}
     income = fundamentals.get("income_statement") or {}
     ratios = {str(x.get("name")):x for x in (fundamentals.get("key_ratios") or []) if isinstance(x,dict)}
     gates = item.get("gates") or {}
@@ -53,6 +54,10 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
         "Pattern bar": pattern.get("pattern_time", "—"),
         "Confirmed at": pattern.get("confirmation_at", "—"),
         "15m / Daily": f"{item.get('trend15_label','—')} / {item.get('daily_trend_label','—')}",
+        "5m close / time": f"{technical.get('latest_5m_close','—')} / {technical.get('latest_5m_close_time','—')}",
+        "VWAP / location": f"{technical.get('vwap','—')} / {technical.get('vwap_location','—')}",
+        "EMA9 / EMA21": f"{technical.get('ema9','—')} / {technical.get('ema21','—')}",
+        "Momentum / RVOL": f"{technical.get('ema_momentum','—')} / {technical.get('relative_volume','—')}",
         "Fundamental status": fundamentals.get("status","UNAVAILABLE"),
         "Fundamental bias": fundamentals.get("bias","INSUFFICIENT_DATA"),
         "Revenue change": (income.get("revenue") or {}).get("change_pct","—"),
