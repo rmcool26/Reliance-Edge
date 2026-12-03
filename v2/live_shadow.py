@@ -372,17 +372,17 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         sign=1 if direction=="BULLISH" else -1
         market_ok=bool(market.get("available") and market_score*sign>=0 and market.get("vix",99)<25)
         trend_ok=trend15*sign>0; daily_ok=daily_trend*sign>0
-        news_ok=bool(news.get("primary_source_classified") and news.get("score") is not None and news["score"]*sign>=.15)
+        news_ok=bool(news.get("verified") and news.get("score") is not None and news["score"]*sign>=.15)
         premium_ok=bool(option_ok and max_premium>0 and option.get("premium_per_lot_inr",float("inf"))<=max_premium)
         risk_ok=bool(paper_enabled and paper_signal_enabled and research_approved and max_premium>0 and max_daily_loss>0)
         result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"pattern":True,
-            "trend15":trend_ok,"daily_trend":daily_ok,"primary_source_catalyst":news_ok,"market_context":market_ok,
+            "trend15":trend_ok,"daily_trend":daily_ok,"verified_news_catalyst":news_ok,"market_context":market_ok,
             "option_live_feed":option_ok,"option_liquidity":option_ok,"premium_budget":premium_ok,
             "daily_risk_budget":max_daily_loss>0,"research_approved":research_approved,
             "paper_entry_switch":paper_signal_enabled}
         decision=model_signal("V2_HYBRID",direction=direction,pattern=event,trend15=float(trend15),
             price_location=float(price_loc),vwap_momentum=float(momentum),relative_volume=float(relvol),
-            market_sector=float(market_score),news_score=news.get("score"),news_verified=bool(news.get("primary_source_classified")),
+            market_sector=float(market_score),news_score=news.get("score"),news_verified=bool(news.get("verified")),
             option_eligible=option_ok,risk_approved=risk_ok)
         result["score"]=decision.score; result["reasons"]+=list(decision.reasons)
         result["reasons"] += [trend15_reason,daily_reason,news.get("reason",""),option_reason,market.get("reason","")]
