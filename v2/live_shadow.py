@@ -114,6 +114,31 @@ def _trend(frame):
     return 0,"No aligned EMA trend"
 
 
+
+def _event_close_time(event, interval_minutes):
+    opened=_timestamp(event.confirmation_time)
+    return opened+timedelta(minutes=interval_minutes) if opened else None
+
+
+def _event_payload(event, interval_minutes):
+    payload=event.to_dict()
+    closed_at=_event_close_time(event,interval_minutes)
+    payload["confirmation_at"]=closed_at.isoformat() if closed_at else None
+    payload["timeframe_minutes"]=interval_minutes
+    return payload
+
+
+def _recent_confirmed_events(frame, interval_minutes, now, max_age_minutes):
+    out=[]
+    for event in detect_patterns(frame):
+        if event.status!="CONFIRMED" or event.direction not in ("BULLISH","BEARISH"):
+            continue
+        closed_at=_event_close_time(event,interval_minutes)
+        if closed_at and 0 <= (now-closed_at).total_seconds() <= max_age_minutes*60:
+            out.append((event,closed_at))
+    return out
+
+
 def _classify_news_text(text):
     value=str(text or "").lower()
     rules=[
@@ -290,6 +315,32 @@ def _read_market_context(store,cfg,now):
             "reason":"Fresh V3 NIFTY/VIX feed available; directional check uses NIFTY versus previous close."}
 
 
+
+def _identified_findings(item, market):
+    """Concise evidence strings used in the five-stock decision overview."""
+    findings=[]
+    trend=item.get("trend15_label")
+    if trend and trend!="UNAVAILABLE":
+        findings.append("15m "+trend)
+    p15=item.get("analysis_pattern") or {}
+    if p15:
+        findings.append(f"15m {p15.get('pattern')} {p15.get('direction')} ({p15.get('status')})")
+    p5=item.get("pattern") or {}
+    if p5:
+        findings.append(f"5m {p5.get('pattern')} {p5.get('direction')} confirmed")
+    news=item.get("news") or {}
+    if news.get("title"):
+        findings.append(f"News {news.get('event_class','UNCLASSIFIED')}: {news.get('title')}")
+    elif news.get("reason"):
+        findings.append("News "+str(news.get("reason")))
+    fundamentals=item.get("fundamentals") or {}
+    if fundamentals.get("bias"):
+        findings.append("Fundamentals "+str(fundamentals.get("bias")))
+    if market and market.get("available"):
+        findings.append(f"NIFTY/VIX {market.get('score')} / {market.get('vix')}")
+    return findings
+
+
 def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
     symbol=str(symbol_cfg.get("symbol","")).upper(); name=symbol_cfg.get("name",symbol)
     result={"symbol":symbol,"company":name,"decision":"NO TRADE","directional_bias":"NO CLEAR BIAS",
@@ -332,16 +383,32 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         if len(b5)<60 or len(b15)<55 or len(bd)<55 or local5.empty:
             result["gates"]["history"]=False
             result["reasons"].append("Insufficient completed 5m/15m/daily history or today's 5m bars."); return result
-        # Calculate technical context for every stock before looking for a fresh pattern.
-        # A NO TRADE row must still show what the completed 15m/daily/5m data says.
+        # 15m is the analysis timeframe; completed 5m candles are used only for entry timing.
         trend15,trend15_reason=_trend(b15)
         result["trend15_label"]=trend15_reason
+        analysis_direction="BULLISH" if trend15>0 else "BEARISH" if trend15<0 else "NO CLEAR BIAS"
+        result["directional_bias"]=analysis_direction
+
         daily_frame=bd.copy()
         daily_frame["ts"]=pd.to_datetime(daily_frame.ts,utc=True,errors="coerce")
         daily_frame=daily_frame[pd.to_datetime(daily_frame.ts,utc=True).dt.tz_convert(IST).dt.date<now.date()]
         daily_trend,daily_reason=_trend(daily_frame) if len(daily_frame)>=55 else (0,"Insufficient previous completed daily history")
         result["daily_trend_label"]=daily_reason
 
+        # Surface the latest 15m directional pattern as analysis context.
+        all_15m_events=[e for e in detect_patterns(b15) if e.direction in ("BULLISH","BEARISH")]
+        recent_15m=_recent_confirmed_events(b15,15,now,60)
+        analysis_event=recent_15m[-1][0] if recent_15m else None
+        if analysis_event:
+            result["analysis_pattern"]=_event_payload(analysis_event,15)
+        elif all_15m_events:
+            latest15=all_15m_events[-1]
+            if latest15.pattern_index>=max(0,len(b15)-4):
+                result["analysis_pattern"]=_event_payload(latest15,15)
+        result["analysis_timeframe"]="15m"
+        result["entry_timeframe"]="5m"
+
+        # Keep 5m VWAP/momentum as execution context, not as the source of trade direction.
         enriched5=enrich_ohlcv(b5)
         latest5=enriched5.iloc[-1]
         candle_open=pd.to_datetime(latest5.ts,utc=True).to_pydatetime()
@@ -357,8 +424,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         momentum=1 if ema9 is not None and ema21 is not None and ema9>ema21 and latest_close>ema9 else -1 if ema9 is not None and ema21 is not None and ema9<ema21 and latest_close<ema9 else 0
         relvol=min(1.0,max(0.0,(raw_relative_volume-.8))) if raw_relative_volume is not None else 0.0
         result["technical_context"]={
-            "latest_5m_close":latest_close,
-            "latest_5m_close_time":candle_close.isoformat(),
+            "latest_5m_close":latest_close,"latest_5m_close_time":candle_close.isoformat(),
             "vwap":latest_vwap,
             "vwap_location":"ABOVE_VWAP" if price_loc>0 else "BELOW_VWAP" if price_loc<0 else "AT_OR_UNAVAILABLE",
             "ema9":ema9,"ema21":ema21,
@@ -370,29 +436,48 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
             result["reasons"].append("Latest completed 5m candle missing or older than 10 minutes.")
             return result
 
-        events=[e for e in detect_patterns(local5) if e.status=="CONFIRMED" and e.direction in ("BULLISH","BEARISH")]
-        fresh_events=[]
-        for event in events:
-            conf_open=_timestamp(event.confirmation_time)
-            confirmed_at=conf_open+timedelta(minutes=5) if conf_open else None
-            if confirmed_at and 0<=(now-confirmed_at).total_seconds()<=10*60:
-                fresh_events.append(event)
-        if not fresh_events:
-            result["gates"]["pattern"]=False
-            result["reasons"].extend([trend15_reason,daily_reason])
-            result["reasons"].append("No 5m directional pattern confirmed by the immediately following completed bar within the last 10 minutes.")
-            return result
-        event=fresh_events[-1]
-        direction=event.direction
-        result["directional_bias"]=direction
-        pattern_payload=event.to_dict()
-        conf_open=_timestamp(event.confirmation_time)
-        confirmed_at=conf_open+timedelta(minutes=5) if conf_open else None
-        pattern_payload["confirmation_at"]=confirmed_at.isoformat() if confirmed_at else None
-        result["pattern"]=pattern_payload
-        result["reasons"].extend([trend15_reason,daily_reason])
+        # News is captured for every stock, even when no 5m entry trigger exists.
         api._v2_news_max_age_hours=float(cfg.get("v2",{}).get("news",{}).get("max_age_hours",24))
-        news=_news_evidence(api,symbol,now); result["news"]=news
+        news=_news_evidence(api,symbol,now)
+        result["news"]=news
+
+        analysis_conflict=bool(
+            analysis_event and analysis_direction in ("BULLISH","BEARISH")
+            and analysis_event.direction!=analysis_direction
+        )
+        if trend15==0:
+            result["gates"].update({"15m_analysis":False,"five_minute_entry":False})
+            result["reasons"].extend([trend15_reason,daily_reason,"15m analysis has no aligned EMA20/EMA50 directional bias."])
+            result["identified_findings"]=_identified_findings(result,market)
+            return result
+        if analysis_conflict:
+            result["gates"].update({"15m_analysis":False,"five_minute_entry":False})
+            result["reasons"].extend([trend15_reason,daily_reason,
+                f"Latest confirmed 15m pattern ({analysis_event.pattern}) conflicts with the 15m EMA direction."])
+            result["identified_findings"]=_identified_findings(result,market)
+            return result
+
+        entry_events=_recent_confirmed_events(local5,5,now,10)
+        aligned_events=[(e,t) for e,t in entry_events if e.direction==analysis_direction]
+        if not aligned_events:
+            opposite=[e for e,_ in entry_events if e.direction!=analysis_direction]
+            result["gates"].update({"15m_analysis":True,"five_minute_entry":False})
+            if opposite:
+                result["reasons"].append("A confirmed 5m pattern conflicts with the 15m analysis direction; no entry trigger.")
+            else:
+                result["reasons"].append("15m analysis is directional, but no matching 5m next-bar entry pattern is confirmed in the last 10 minutes.")
+            result["reasons"].extend([trend15_reason,daily_reason,news.get("reason","")])
+            result["identified_findings"]=_identified_findings(result,market)
+            return result
+
+        event,confirmed_at=aligned_events[-1]
+        direction=analysis_direction
+        result["directional_bias"]=direction
+        result["pattern"]=_event_payload(event,5)
+        result["pattern"]["confirmation_at"]=confirmed_at.isoformat()
+        result["entry_trigger"]="15m directional analysis + matching 5m pattern confirmed by the next completed 5m close."
+        result["signal_expires_at"]=(confirmed_at+timedelta(minutes=10)).isoformat()
+        result["reasons"].extend([trend15_reason,daily_reason])
         option,option_reason=_select_option(api,symbol,key,direction,spot,cfg,now.date(),store,now)
         result["option"]=option
         result["candidate"]="CE candidate (watch only)" if direction=="BULLISH" else "PE candidate (watch only)"
