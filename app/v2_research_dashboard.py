@@ -32,9 +32,10 @@ def read_archive(db_path:str):
             FROM forward_option_quotes GROUP BY symbol ORDER BY symbol
         """,con)
         quality=pd.read_sql_query("""
-            SELECT session_status, bid_ask_status, COUNT(*) AS rows
-            FROM forward_option_quotes GROUP BY session_status,bid_ask_status
-            ORDER BY session_status,bid_ask_status
+            SELECT session_status, quote_timestamp_basis, source, bid_ask_status, COUNT(*) AS rows
+            FROM forward_option_quotes
+            GROUP BY session_status,quote_timestamp_basis,source,bid_ask_status
+            ORDER BY session_status,quote_timestamp_basis,source,bid_ask_status
         """,con)
         latest=pd.read_sql_query("""
             SELECT symbol, instrument_key, trading_symbol, expiry, strike, option_type,
@@ -305,6 +306,14 @@ def live_dashboard():
     st.download_button("Download latest 100 quote rows (CSV)",latest.to_csv(index=False).encode("utf-8"),
                        file_name="v2_latest_option_quotes.csv",mime="text/csv")
     
+    st.subheader("Latest V3 market-feed log")
+    feed_log_path=ROOT/"logs"/f"v2_market_feed_{now:%Y-%m-%d}.log"
+    if feed_log_path.exists():
+        feed_lines=feed_log_path.read_text(encoding="utf-8",errors="replace").splitlines()
+        st.code("\n".join(feed_lines[-40:]) if feed_lines else "No V3 feed log entries yet.")
+    else:
+        st.caption("No V3 market-feed log for today yet.")
+
     st.subheader("Latest collector log")
     log_path=ROOT/"logs"/f"v2_option_archive_{now:%Y-%m-%d}.log"
     if log_path.exists():
@@ -313,7 +322,7 @@ def live_dashboard():
     else:
         st.caption("No collector log for today yet.")
     
-    st.caption("Refresh the page to reload the local database. This monitor deliberately contains no BUY CE / BUY PE recommendations.")
+    st.caption("This monitor auto-refreshes every 10 seconds, like V1. It deliberately contains no BUY CE / BUY PE recommendations.")
     
 
 live_dashboard()
