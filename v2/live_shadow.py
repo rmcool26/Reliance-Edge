@@ -320,6 +320,17 @@ def run_shadow_scan(now=None, settings=None):
         report["summary"] = "NO TRADE — derivatives regular session is not open."
         _write_report(report)
         return report
+    clock = now.astimezone(IST).time().replace(tzinfo=None)
+    if clock < datetime.strptime("09:30", "%H:%M").time():
+        report["market_state"] = "OPENING_WAIT"
+        report["summary"] = "WAIT — opening-range filter: V2 analysis begins at 09:30 IST."
+        _write_report(report)
+        return report
+    if clock >= datetime.strptime("14:45", "%H:%M").time():
+        report["market_state"] = "ENTRY_WINDOW_CLOSED"
+        report["summary"] = "NO NEW ENTRY — V2 entry window closes at 14:45 IST."
+        _write_report(report)
+        return report
     api = UpstoxClient(cfg.get("token", ""))
     api._v2_symbol_keys = {}
     market = _read_market_context(api, cfg, now)
