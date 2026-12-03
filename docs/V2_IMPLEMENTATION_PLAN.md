@@ -25,9 +25,10 @@
 
 ## Still required before paper or live release
 
-- Reliable instrument/strike recenter and feed reconnect tests on the user's Windows/Upstox account.
-- Historical verified-news event ingestion and event classification. A publisher or official domain is provenance, not factual verification; hybrid news gate remains blocked.
-- Fundamental snapshots and corporate-action reconciliation, especially TMPV demerger continuity.
+- Supervised Windows/Upstox validation of V3 connect, reconnect, market_info, all five underlying feeds, index/VIX freshness, option feed timestamps, strike recentering and scheduled-task restarts.
+- Historical news ingestion, source verification and event materiality review. The live rule classifier handles only a narrow set of explicit primary-source headline phrases; it is not semantic fact verification.
+- Fundamentals are cached from quarterly income statements and key ratios for context; validated fundamental scoring remains future work.
+- TMPV demerger/corporate-action and historical symbol continuity reconciliation.
 - Real out-of-sample performance review across all five stocks, multiple regimes and patterns, including transaction costs.
 - A complete statutory fee/tax model and robust option exit optimisation. Premium grid is research only.
 - Paper position ledger, risk enforcement, daily loss lock and forced session exit.
@@ -52,4 +53,14 @@ Models C/D need matching 15m and daily files. Model D also needs a timestamped n
 - V2 uses the labels NO TRADE and SETUP WATCH — NOT APPROVED. It does not issue a BUY instruction.
 - Numeric option premium stop/target, quantity and rupee loss remain NOT VALIDATED until option quote walk-forward testing and risk approval.
 - News-domain provenance is not called fact verification.
-- Immediate execution alerts require Upstox Market Data Feed V3 full-mode integration with live bid/ask depth, feed timestamps and stale-feed suppression. The current scanner still uses REST polling for discovery and is not an instant execution alert service.
+- V2 now has an Upstox Market Data Feed V3 full-mode collector, stale-quote gates, a live feed health panel and a five-stock shadow scanner that requires V3 spot/index/option evidence. REST is used for instrument/contract discovery only. The scanner still polls its decision cycle every 60 seconds and is not a millisecond or guaranteed immediate alert service.
+
+
+## V2 decision-release status (current)
+- Branch contains V3 live-feed collection and a V3-to-option-replay archive bridge. Automated parser, storage and stale-tick tests pass, but the complete stream has not yet been exercised on the user's Windows machine with a current Upstox token.
+- A 60-second shadow scan may record SETUP WATCH or NO TRADE and complete contract evidence. It cannot place orders and must not be treated as an instruction to enter.
+- News phrase scoring only passes a primary issuer/exchange domain headline that matches a small deterministic event phrase. No independent factual verification or historical news dataset exists yet.
+- Fundamentals are cached context only, not an intraday signal.
+- Option exit grid is a research replay of observed V3 regular-session quotes. It is not statistically approved until sufficient independent trades, out-of-sample selection, full statutory charges and prospective validation are completed.
+- Risk values are zero and release switches are false. No numeric stop, target, lot quantity or rupee loss is approved.
+- Production V1 branch `live` remains unchanged.
