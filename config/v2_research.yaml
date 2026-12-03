@@ -32,3 +32,12 @@ backtest:
 storage:
   database: data/v2/research.db
   option_archive: forward_quotes_only
+
+release:
+  research_approved: false
+  paper_entry_enabled: false
+  reason: "Awaiting chronological out-of-sample approval and forward option-premium evidence."
+risk:
+  max_premium_per_trade_inr: 0
+  max_daily_loss_inr: 0
+  note: "Zero means not configured; paper entry must remain blocked."
