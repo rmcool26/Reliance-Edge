@@ -87,6 +87,10 @@ def _discover_keys(api,settings,expiry_offset_days=1,wing_count=4):
     today=datetime.now(IST).date()
     keys={settings["app"]["nifty_key"],settings["app"]["india_vix_key"]}
     metadata={}
+    instruments=[
+        {"instrument_key":settings["app"]["nifty_key"],"symbol":"NIFTY50","instrument_role":"INDEX","trading_symbol":"NIFTY 50"},
+        {"instrument_key":settings["app"]["india_vix_key"],"symbol":"INDIAVIX","instrument_role":"INDEX","trading_symbol":"INDIA VIX"},
+    ]
     for item in settings.get("universe",[]):
         symbol=str(item.get("symbol","")).upper()
         if symbol not in WATCHLIST: continue
@@ -95,6 +99,8 @@ def _discover_keys(api,settings,expiry_offset_days=1,wing_count=4):
                  and str(r.get("segment","")).upper()=="NSE_EQ" and r.get("instrument_key")),None)
         if not eq: raise RuntimeError(f"Could not resolve exact NSE_EQ mapping for {symbol}")
         underlying=eq["instrument_key"]; keys.add(underlying)
+        instruments.append({"instrument_key":underlying,"symbol":symbol,"instrument_role":"UNDERLYING",
+                            "trading_symbol":symbol})
         spot=float(api.quote(underlying).get("last_price") or 0)
         if spot<=0: raise RuntimeError(f"Invalid reference spot for {symbol}")
         contracts=api.option_contracts(underlying)
@@ -106,10 +112,15 @@ def _discover_keys(api,settings,expiry_offset_days=1,wing_count=4):
         nearest=sorted(strikes,key=lambda x:abs(x-spot))[:(2*wing_count+1)]
         selected=[c for c in expiry_contracts if float(c.get("strike_price") or 0) in nearest
                   and c.get("instrument_type") in ("CE","PE")]
-        for contract in selected: keys.add(contract["instrument_key"])
+        for contract in selected:
+            keys.add(contract["instrument_key"])
+            instruments.append({"instrument_key":contract["instrument_key"],"symbol":symbol,
+                "instrument_role":"OPTION","trading_symbol":contract.get("trading_symbol"),
+                "expiry":contract.get("expiry"),"strike":contract.get("strike_price"),
+                "option_type":contract.get("instrument_type"),"lot_size":contract.get("lot_size")})
         metadata[symbol]={"underlying_key":underlying,"spot_reference":spot,"expiry":expiry,
                           "contracts_subscribed":len(selected),"strikes":sorted(nearest)}
-    return sorted(keys),metadata
+    return sorted(keys),metadata,instruments
 
 
 def main():
@@ -137,7 +148,8 @@ def main():
         log.info("[session] waiting for 09:15; %s",reason)
         time.sleep(min(30,seconds_until_open(datetime.now(IST))))
     api=UpstoxClient(settings["token"])
-    keys,metadata=_discover_keys(api,settings,wing_count=args.wing_count)
+    keys,metadata,instruments=_discover_keys(api,settings,wing_count=args.wing_count)
+    store.register_feed_instruments(instruments)
     log.info("[discovery] subscriptions=%s metadata=%s",len(keys),json.dumps(metadata))
     try:
         import upstox_client
@@ -205,7 +217,8 @@ def main():
             if time.monotonic() >= next_recenter:
                 next_recenter=time.monotonic()+300
                 try:
-                    refreshed, refreshed_meta = _discover_keys(api,settings,wing_count=args.wing_count)
+                    refreshed, refreshed_meta, refreshed_instruments = _discover_keys(api,settings,wing_count=args.wing_count)
+                    store.register_feed_instruments(refreshed_instruments)
                     additions=sorted(set(refreshed)-subscribed)
                     if additions:
                         streamer.subscribe(additions,"full")
