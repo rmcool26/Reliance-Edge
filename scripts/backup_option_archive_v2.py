@@ -38,8 +38,10 @@ def export_and_backup(day:str)->dict:
     for row in con.execute("""SELECT symbol,COUNT(*) AS rows,
         COUNT(DISTINCT observed_at) AS snapshots,
         COUNT(DISTINCT instrument_key) AS contracts,
-        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided,
-        SUM(CASE WHEN bid_ask_status!='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS non_executable
+        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided_book,
+        SUM(CASE WHEN bid_ask_status!='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS invalid_or_incomplete_book,
+        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' AND session_status='REGULAR_SESSION' THEN 1 ELSE 0 END) AS regular_session_two_sided,
+        SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status='DIAGNOSTIC_OVERRIDE' THEN 1 ELSE 0 END) AS legacy_or_diagnostic
         FROM forward_option_quotes WHERE substr(observed_at,1,10)=? GROUP BY symbol ORDER BY symbol""",(day,)):
         stats[row["symbol"]]=dict(row)
     destination=sqlite3.connect(backup_path)
