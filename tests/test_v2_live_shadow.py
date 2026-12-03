@@ -73,5 +73,6 @@ class LiveShadowTests(unittest.TestCase):
         frame=build_overview([])
         self.assertEqual(list(frame["Stock"]),["RELIANCE","HDFCBANK","TMPV","INFY","DIVISLAB"])
         self.assertTrue((frame["Decision"]=="NO CURRENT SCAN").all())
-\nif __name__=="__main__":
+
+if __name__=="__main__":
     unittest.main(verbosity=2)
