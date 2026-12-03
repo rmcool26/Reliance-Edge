@@ -104,3 +104,11 @@ Run premium exit grid only after regular-session V3 history and shadow alerts ha
 ```
 
 The premium grid is research only. The dashboard's walk-forward and option-grid sections remain empty until their scripts have been run on the local prepared data and live quote history. Before approval it still needs a complete statutory charge model, sufficient independent trade samples, out-of-sample rule selection and 60–90 prospective sessions. Historical verified-news ingestion and TMPV corporate-action reconciliation also remain release blockers. Risk budgets remain zero; no BUY CE/BUY PE execution instruction or paper entry is enabled.
+
+
+### Current-session candle handling
+For 5m/15m analysis, V2 fetches historical minute candles through the previous trading day and fetches today's bars from the Upstox V3 Intraday Candle endpoint. It merges the two sources, removes duplicate timestamps, and ignores incomplete bars. Daily context uses only completed previous sessions. Per-symbol candle row counts appear in the detailed evidence expander.
+
+Feed liveness is measured using local receipt time. Upstox source timestamp skew is displayed separately; up to five seconds is tolerated, but larger future skew or stale source time blocks the quote. Dashboard feed ages are non-negative.
+
+Latest CI after these changes: 59 automated tests passed. This is not a substitute for checking the live Upstox candle responses on the Windows installation.
