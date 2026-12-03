@@ -21,6 +21,12 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Research-only data preparation (`scripts/prepare_research_history_v2.py`) preserves raw files and excludes whole affected intraday sessions in prepared copies.
 - Unit tests cover patterns, session confirmation, indicator alignment, market calendar, model prerequisites and option fills.
 
+## Local V2 monitor dashboard
+
+Run `scripts\\start_v2_dashboard.bat` from the V2 project folder. It opens a read-only local monitor at `http://127.0.0.1:8502` showing the option archive, quote quality, prepared-history manifest, validation report and collector log. It is not hosted publicly and does not generate BUY CE/BUY PE signals.
+
+The existing `https://multitrade.streamlit.app` remains the V1 dashboard and does not read this local V2 database.
+
 All backtest results are explicitly underlying-direction proxies until forward option quotes are collected. This branch does not connect to the V1 production engine, does not change production settings and cannot place broker orders.
 
 ## Run
