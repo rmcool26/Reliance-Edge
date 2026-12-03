@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT))
 from v2.patterns import detect_patterns
-from v2.features import enrich_ohlcv
+from v2.features import enrich_ohlcv, align_timeframes
 from v2.backtest import run_backtest
 from v2.option_execution import replay_long_option
 from v2.research_strategy import model_signal
@@ -33,6 +33,28 @@ class FeatureTests(unittest.TestCase):
             "open":range(100,180),"high":range(101,181),"low":range(99,179),"close":range(100,180),"volume":[1000]*80})
         out=enrich_ohlcv(df)
         for c in ("ema9","ema21","ema20","ema50","rsi14","atr14","vwap","relative_volume"): self.assertIn(c,out.columns)
+
+
+    def test_higher_timeframe_bars_are_not_visible_before_close(self):
+        five = pd.DataFrame({
+            "ts": ["2026-01-01T03:15:00Z", "2026-01-01T03:20:00Z", "2026-01-01T03:25:00Z"],
+            "open": [100,101,102], "high": [101,102,103], "low": [99,100,101],
+            "close": [100.5,101.5,102.5], "volume": [1000,1000,1000],
+        })
+        fifteen = pd.DataFrame({
+            "ts": ["2026-01-01T03:15:00Z"], "open": [99], "high": [103],
+            "low": [98], "close": [102], "volume": [3000],
+        })
+        daily = pd.DataFrame({
+            "ts": ["2025-12-31T18:30:00Z", "2026-01-01T18:30:00Z"],
+            "open": [90,100], "high": [101,111], "low": [89,99],
+            "close": [100,110], "volume": [10000,12000],
+        })
+        aligned = align_timeframes(five, fifteen, daily)
+        # 5m bars close before the 15m bar completes at 09:30 IST.
+        self.assertTrue(aligned["m15_close"].isna().all())
+        # Prior day's completed daily bar is known; current day's close is not known intraday.
+        self.assertTrue((aligned["d1_close"] == 100).all())
 
 class BacktestTests(unittest.TestCase):
     def fixture(self):
