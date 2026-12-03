@@ -57,3 +57,23 @@ session:
   no_new_entry_after: "14:45"
   force_exit_at: "15:20"
   max_position_duration_minutes: 60
+
+news:
+  max_age_hours: 24
+  allow_event_classes:
+    - ORDER_WIN
+    - EARNINGS_GROWTH
+    - EARNINGS_DECLINE
+    - EARNINGS_BEAT
+    - EARNINGS_MISS
+    - REGULATORY_PENALTY
+    - INVESTIGATION
+    - RATING_DOWNGRADE
+    - RATING_UPGRADE
+    - ORDER_CANCELLATION
+    - GUIDANCE_CUT
+    - DIVIDEND_OR_BUYBACK
+    - CAPACITY_EXPANSION
+  source_requirement: issuer_or_exchange_primary_domain
+  sentiment_method: conservative_phrase_rules
+  note: "Rule classification is not a semantic fact-check. External publishers remain manual-review only."
