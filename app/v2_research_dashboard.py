@@ -91,10 +91,15 @@ def read_archive_summary(db_path:str):
     return dict(summary),quality,latest
 
 
-def _market_status(market_event):
+def _market_status(market_event,now):
     if not market_event:
         return "UNKNOWN"
     try:
+        received=pd.Timestamp(market_event.get("received_at"))
+        if received.tzinfo is None:
+            received=received.tz_localize("UTC")
+        if received.tz_convert(IST).date()!=now.date():
+            return "UNKNOWN"
         payload=json.loads(market_event.get("detail") or "{}")
         return ((payload.get("marketInfo") or {}).get("segmentStatus") or {}).get("NSE_FO","UNKNOWN")
     except Exception:
@@ -130,7 +135,7 @@ def live_dashboard():
         st.error(f"V2 database read failed: {type(exc).__name__}: {exc}")
         return
 
-    nfo_status=_market_status(market_event)
+    nfo_status=_market_status(market_event,now)
     global_feed_age=_age_seconds(feed_total.get("latest_received"),now)
     coverage=coverage.copy()
     if not coverage.empty:
@@ -195,7 +200,7 @@ def live_dashboard():
                 fundamentals=item.get("fundamentals") or {}
                 st.markdown(f"**{item.get('symbol')} — {item.get('decision','NO TRADE')} · {item.get('directional_bias','NO CLEAR BIAS')}**")
                 st.write("15m analysis:",item.get("trend15_label","—"),"|",p15 or "No recent confirmed 15m directional pattern")
-                st.write("5m entry:",p5 or "No aligned next-bar confirmation")
+                st.write("5m entry:",p5 or item.get("entry_pattern_candidate") or "No aligned next-bar confirmation")
                 st.write("Identified findings:",item.get("identified_findings") or [])
                 st.write("News:",news or "Unavailable")
                 st.write("Fundamentals:",fundamentals or "Unavailable; quarterly context only")
