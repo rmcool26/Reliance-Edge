@@ -1,5 +1,5 @@
 from __future__ import annotations
-import sys, unittest
+import sys, unittest, tempfile
 from pathlib import Path
 import pandas as pd
 ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT))
@@ -8,6 +8,7 @@ from v2.features import enrich_ohlcv
 from v2.backtest import run_backtest
 from v2.option_execution import replay_long_option
 from v2.research_strategy import model_signal
+from v2.storage import ResearchStore
 
 class PatternTests(unittest.TestCase):
     def frame(self,rows):
@@ -95,5 +96,17 @@ class OptionReplayTests(unittest.TestCase):
             vwap_momentum=-1, relative_volume=1, market_sector=-1, news_score=0.8, news_verified=True)
         self.assertGreater(bull.score, bear.score)
         self.assertFalse(bear.entry_allowed)
+
+    def test_research_option_archive_persists_bid_ask_greeks(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = ResearchStore(str(Path(d) / "research.db"))
+            chain = [{"expiry": "2026-12-29", "strike_price": 1400,
+                "call_options": {"instrument_key": "NSE_FO|TEST", "trading_symbol": "TEST CE",
+                    "market_data": {"bid_price": 20, "ask_price": 20.2, "bid_qty": 100, "ask_qty": 90, "ltp": 20.1, "volume": 3000, "oi": 10000},
+                    "option_greeks": {"delta": .5, "gamma": .01, "theta": -.2, "vega": .1, "iv": .25}}}]
+            self.assertEqual(store.save_option_quotes("RELIANCE", "2026-12-01T10:00:00+05:30", chain, 1400), 1)
+            with store.connect() as con:
+                row = con.execute("SELECT bid,ask,delta,theta,iv FROM forward_option_quotes").fetchone()
+            self.assertEqual(tuple(row), (20.0, 20.2, .5, -.2, .25))
 
 if __name__=="__main__": unittest.main(verbosity=2)
