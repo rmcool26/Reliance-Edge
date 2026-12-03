@@ -48,3 +48,12 @@ Set rupee premium cap, daily loss cap, realistic transaction-cost model, session
 3. Options: actual prospective quotes/Greeks, ask-side entry, bid-side exit, fees/slippage and valid exits.
 4. Forward paper: 60–90 sessions or longer if sample inadequate; no overnight positions; portfolio limits and EOD reconciliation.
 These are research hurdles, not claims of profitability.
+
+
+## Forward option archive session
+- The V2 REST option-chain collector runs only during the NSE single-stock derivatives regular session, 09:15–15:45 IST, subject to weekends and the configured NSE holiday file. This schedule follows NSE's November 2026 stock-derivatives session notice.
+- The 2026 holiday file is versioned under config. If a new calendar year is not represented, collection fails closed until its holiday calendar is added.
+- `observed_at` is the local capture timestamp. The Upstox REST option-chain response documents bid/ask and Greeks but not a per-contract exchange quote timestamp; do not describe local capture time as an exchange quote timestamp.
+- The underlying last-trade time is stored separately when provided by the underlying quote endpoint.
+- Daily exports are compressed CSV plus a JSON checksum/quality manifest; a consistent SQLite online backup is also written. The local SQLite DB remains the source of truth.
+- Older captures taken before regular hours are preserved and labelled as legacy premarket/after-hours data during schema migration; they are not regular-session executable quote evidence.
