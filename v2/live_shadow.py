@@ -346,6 +346,8 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
     result={"symbol":symbol,"company":name,"decision":"NO TRADE","directional_bias":"NO CLEAR BIAS",
         "candidate":None,"score":None,"pattern":None,"news":None,"option":None,"gates":{},"reasons":[],
         "underlying":None,"trend15_label":"UNAVAILABLE","daily_trend_label":"UNAVAILABLE",
+        "analysis_pattern":None,"pattern":None,"identified_findings":[],
+        "analysis_timeframe":"15m","entry_timeframe":"5m",
         "entry_trigger":"NOT AVAILABLE","option_stop_loss":"NOT VALIDATED","option_target":"NOT VALIDATED",
         "quantity":"NOT APPROVED","max_loss_inr":"NOT APPROVED","risk_reward":"NOT APPROVED",
         "paper_entry_eligible":False,"signal_expires_at":None}
@@ -481,7 +483,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         option,option_reason=_select_option(api,symbol,key,direction,spot,cfg,now.date(),store,now)
         result["option"]=option
         result["candidate"]="CE candidate (watch only)" if direction=="BULLISH" else "PE candidate (watch only)"
-        result["entry_trigger"]="5m next-bar confirmation observed; wait for a new live setup/refresh. This is not an instruction to cross the spread."
+        result["entry_trigger"]="15m analysis direction + matching 5m next-bar candle confirmation; paper observation only."
         result["signal_expires_at"]=(confirmed_at+timedelta(minutes=10)).isoformat() if confirmed_at else None
         risk_cfg=cfg.get("risk",{}); release_cfg=cfg.get("release",{})
         max_premium=float(risk_cfg.get("max_premium_per_trade_inr") or 0)
@@ -498,8 +500,9 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         news_ok=_news_gate_passes(news,direction)
         premium_ok=bool(option_ok and max_premium>0 and option.get("premium_per_lot_inr",float("inf"))<=max_premium)
         risk_ok=bool(paper_enabled and paper_signal_enabled and research_approved and max_premium>0 and max_daily_loss>0)
-        result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"pattern":True,
-            "trend15":trend_ok,"daily_trend":daily_ok,"verified_news_catalyst":news_ok,"market_context":market_ok,
+        result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"15m_analysis":True,
+            "five_minute_entry_confirmation":True,"trend15":trend_ok,"daily_trend":daily_ok,
+            "verified_news_catalyst":news_ok,"market_context":market_ok,
             "option_live_feed":option_ok,"option_liquidity":option_ok,"premium_budget":premium_ok,
             "daily_risk_budget":max_daily_loss>0,"research_approved":research_approved,
             "paper_entry_switch":paper_signal_enabled}
@@ -520,7 +523,8 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         result["option_target"]="NOT VALIDATED — pending actual option-premium walk-forward test"
         result["quantity"]="NOT APPROVED — V2 risk budget is zero/unconfigured"
         result["max_loss_inr"]="NOT APPROVED"; result["risk_reward"]="NOT APPROVED"
-        result["research_release_status"]="BLOCKED — hybrid news, historical OOS, option exit and paper release gates not approved"
+        result["research_release_status"]="BLOCKED — verified news, historical OOS, option exit and paper risk gates not approved"
+        result["identified_findings"]=_identified_findings(result,market)
         return result
     except Exception as exc:
         result["reasons"].append(f"Analysis failed closed: {type(exc).__name__}: {exc}")
@@ -538,7 +542,8 @@ def run_shadow_scan(now=None,settings=None):
     store=ResearchStore(str(ROOT/"data"/"v2"/"research.db"))
     holidays=load_holidays(ROOT/"config"/f"nse_holidays_{now.year}.csv")
     state,reason=session_state(now,holidays)
-    report={"generated_at":now.isoformat(),"mode":"SHADOW_ONLY","market_state":state,
+    report={"generated_at":now.isoformat(),"mode":"LIVE_SIGNAL_ONLY","execution_mode":"PAPER_ONLY",
+        "broker_order_enabled":False,"market_state":state,
         "session_reason":reason,"paper_orders_sent":False,"symbols":[]}
     if state!="OPEN":
         report["summary"]="NO TRADE — NSE single-stock derivatives session is not open."
@@ -571,7 +576,7 @@ def run_shadow_scan(now=None,settings=None):
             report["symbols"].append({"symbol":symbol,"decision":"NO TRADE","directional_bias":"NO CLEAR BIAS",
                 "reasons":["Symbol missing from V2 configuration/universe."],"paper_entry_eligible":False})
     report["symbols"].sort(key=lambda r:UNIVERSE.index(r["symbol"]))
-    report["summary"]="V2 SHADOW SCAN COMPLETE — observational research only; no paper or broker orders are placed."
+    report["summary"]="V2 LIVE SIGNAL SCAN COMPLETE — live market-data detection; paper execution remains disabled and no broker orders are sent."
     _write_report(report)
     with store.connect() as con:
         con.executemany("INSERT INTO research_signals(symbol,signal_at,model,decision,score,payload) VALUES(?,?,?,?,?,?)",
