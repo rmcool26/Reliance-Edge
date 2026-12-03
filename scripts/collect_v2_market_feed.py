@@ -5,7 +5,6 @@ import json
 import logging
 import sys
 import time
-import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -199,34 +198,36 @@ def main():
         log.warning("[feed] auto-reconnect config unavailable: %s",exc)
     store.save_market_feed_event("STARTING",f"subscriptions={len(keys)}")
     log.info("[feed] starting MarketDataStreamerV3 full mode")
-    feed_thread=threading.Thread(target=streamer.connect,name="upstox-v3-feed",daemon=True)
-    feed_thread.start()
+    subscribed=set(keys)
     next_recenter=time.monotonic()+300
     try:
+        # MarketDataStreamerV3.connect() is non-blocking in the official SDK:
+        # the feeder starts its WebSocket worker internally and returns.
+        streamer.connect()
         while True:
             now=datetime.now(IST)
             state,reason=session_state(now,holidays)
             if state=="CLOSED":
                 log.info("[session] feed stop: %s",reason)
                 break
-            if not feed_thread.is_alive():
-                log.error("[feed] SDK connection thread exited unexpectedly.")
-                store.save_market_feed_event("THREAD_EXITED","Market Data Feed V3 connect thread exited.")
-                break
-            # Re-centre the subscribed option strikes every five minutes as spot moves.
             if time.monotonic() >= next_recenter:
                 next_recenter=time.monotonic()+300
                 try:
                     refreshed, refreshed_meta, refreshed_instruments = _discover_keys(api,settings,wing_count=args.wing_count)
                     store.register_feed_instruments(refreshed_instruments)
-                    additions=sorted(set(refreshed)-subscribed)
+                    refreshed_set=set(refreshed)
+                    additions=sorted(refreshed_set-subscribed)
+                    removals=sorted(subscribed-refreshed_set)
                     if additions:
                         streamer.subscribe(additions,"full")
-                        subscribed.update(additions)
-                        log.info("[feed] added %s recentered instruments; total subscriptions=%s",
-                                 len(additions),len(subscribed))
-                        store.save_market_feed_event("SUBSCRIPTIONS_UPDATED",
-                            json.dumps({"added":len(additions),"total":len(subscribed),"metadata":refreshed_meta}))
+                        log.info("[feed] added %s recentered instruments",len(additions))
+                    if removals:
+                        streamer.unsubscribe(removals)
+                        log.info("[feed] unsubscribed %s stale strike instruments",len(removals))
+                    subscribed=refreshed_set
+                    store.save_market_feed_event("SUBSCRIPTIONS_UPDATED",
+                        json.dumps({"added":len(additions),"removed":len(removals),
+                                    "total":len(subscribed),"metadata":refreshed_meta}))
                 except Exception as refresh_error:
                     log.exception("[feed] strike refresh failed; existing subscriptions retained: %s",refresh_error)
             time.sleep(1)
@@ -235,8 +236,7 @@ def main():
     finally:
         try: streamer.disconnect()
         except Exception: pass
-        feed_thread.join(timeout=8)
-        store.save_market_feed_event("STOPPED","Market feed collector stopped")
+
 
 
 if __name__=="__main__":
