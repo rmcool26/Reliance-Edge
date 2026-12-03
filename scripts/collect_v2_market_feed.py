@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 import time
+import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -185,13 +186,26 @@ def main():
         log.warning("[feed] auto-reconnect config unavailable: %s",exc)
     store.save_market_feed_event("STARTING",f"subscriptions={len(keys)}")
     log.info("[feed] starting MarketDataStreamerV3 full mode")
+    feed_thread=threading.Thread(target=streamer.connect,name="upstox-v3-feed",daemon=True)
+    feed_thread.start()
     try:
-        streamer.connect()
+        while True:
+            now=datetime.now(IST)
+            state,reason=session_state(now,holidays)
+            if state=="CLOSED":
+                log.info("[session] feed stop: %s",reason)
+                break
+            if not feed_thread.is_alive():
+                log.error("[feed] SDK connection thread exited unexpectedly.")
+                store.save_market_feed_event("THREAD_EXITED","Market Data Feed V3 connect thread exited.")
+                break
+            time.sleep(1)
     except KeyboardInterrupt:
         log.warning("[feed] Ctrl+C — disconnecting")
     finally:
         try: streamer.disconnect()
         except Exception: pass
+        feed_thread.join(timeout=8)
         store.save_market_feed_event("STOPPED","Market feed collector stopped")
 
 
