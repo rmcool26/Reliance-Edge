@@ -30,13 +30,21 @@ Use a separate checkout of this branch and the existing virtual environment/depe
 .venv\Scripts\python.exe -m unittest discover -s tests -p "test_v2_*.py" -v
 .venv\Scripts\python.exe scripts\download_history_v2.py --start 2022-01-01 --end 2026-11-30 --intervals 5 15 1d
 .venv\Scripts\python.exe scripts\validate_history_v2.py
+.venv\Scripts\python.exe scripts\prepare_research_history_v2.py
 .venv\Scripts\python.exe scripts\collect_option_quotes_v2.py --once
-.venv\Scripts\python.exe scripts\collect_option_quotes_v2.py --interval 30
+# Prefer the Task Scheduler installer below; do not run a second collector alongside it.
 .venv\Scripts\python.exe scripts\backtest_v2.py --symbol RELIANCE --csv data\v2\historical\RELIANCE_5m.csv --model ALL
 ```
 
-Install automated weekday collection and backup from PowerShell: `Set-ExecutionPolicy -Scope Process Bypass -Force` then `scripts\\install_option_archive_task.ps1`. The collector starts at 09:05, waits for 09:15, stops at 15:45 and skips configured holidays. It creates `data\\v2\\exports\\option_quotes_YYYY-MM-DD.csv.gz` and `data\\v2\\backups\\research_YYYY-MM-DD.db`; there is no daily manual import. Keep the PC powered on and the same Windows account signed in. Update `config/nse_holidays_2026.csv` when the exchange publishes the next year's calendar.
+Install automated weekday collection and backup from PowerShell (run from the project root):
 
-For a backtest, use `data\\v2\\prepared` inputs after reviewing `data\\v2\\research\\prepared_history_manifest.json`; never modify the raw historical folder. Models C/D require corresponding 15m and daily CSVs. Model D also requires `--news-csv` with `published_at`, `score` and `verified` fields. The daily archive can also be run manually with `.venv\\Scripts\\python.exe scripts\\backup_option_archive_v2.py --date 2026-12-03`. The downloader uses the existing local Upstox read-only client and `.env`; never commit `.env` or `data/v2`.
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\scripts\install_option_archive_task.ps1
+Start-ScheduledTask -TaskName "RelianceEdgeV2-OptionCollector"
+```
+ The collector starts at 09:05, waits for 09:15, stops at 15:45 and skips configured holidays. It creates `data\v2\exports\option_quotes_YYYY-MM-DD.csv.gz` and `data\v2\backups\research_YYYY-MM-DD.db`; there is no daily manual import. Keep the PC powered on and the same Windows account signed in. Update `config/nse_holidays_2026.csv` when the exchange publishes the next year's calendar.
+
+For a backtest, use `data\v2\prepared` inputs after reviewing `data\v2\research\prepared_history_manifest.json`; never modify the raw historical folder. Models C/D require corresponding 15m and daily CSVs. Model D also requires `--news-csv` with `published_at`, `score` and `verified` fields. The daily archive can also be backed up manually with `.venv\Scripts\python.exe scripts\backup_option_archive_v2.py --date 2026-12-03`. The downloader uses the existing local Upstox read-only client and `.env`; never commit `.env` or `data/v2`.
 
 Read `docs/V2_SPECIFICATION.md` and `docs/V2_IMPLEMENTATION_PLAN.md` for acceptance gates and remaining phases.
