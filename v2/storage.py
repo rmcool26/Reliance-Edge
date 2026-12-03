@@ -39,6 +39,35 @@ CREATE TABLE IF NOT EXISTS forward_option_quotes(
 );
 CREATE INDEX IF NOT EXISTS idx_v2_option_symbol_time ON forward_option_quotes(symbol,observed_at);
 CREATE INDEX IF NOT EXISTS idx_v2_option_instrument_time ON forward_option_quotes(instrument_key,observed_at);
+CREATE TABLE IF NOT EXISTS live_market_feed_ticks(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ instrument_key TEXT NOT NULL,
+ received_at TEXT NOT NULL,
+ current_ts TEXT,
+ last_trade_time TEXT,
+ ltp REAL,
+ close_price REAL,
+ best_bid REAL,
+ best_ask REAL,
+ bid_qty REAL,
+ ask_qty REAL,
+ volume REAL,
+ oi REAL,
+ iv REAL,
+ delta REAL,
+ gamma REAL,
+ theta REAL,
+ vega REAL,
+ source TEXT NOT NULL DEFAULT 'upstox_market_data_feed_v3',
+ raw_payload TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_v2_feed_key_time ON live_market_feed_ticks(instrument_key,received_at);
+CREATE TABLE IF NOT EXISTS market_feed_events(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ received_at TEXT NOT NULL,
+ event_type TEXT NOT NULL,
+ detail TEXT
+);
 CREATE TABLE IF NOT EXISTS backtest_runs(run_id TEXT PRIMARY KEY,created_at TEXT NOT NULL,symbol TEXT NOT NULL,model TEXT NOT NULL,period_start TEXT,period_end TEXT,config_hash TEXT NOT NULL,dataset_hash TEXT NOT NULL,metrics TEXT NOT NULL,notes TEXT);
 CREATE TABLE IF NOT EXISTS backtest_trades(id INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL,symbol TEXT NOT NULL,entry_at TEXT,exit_at TEXT,side TEXT,entry_underlying REAL,exit_underlying REAL,pnl_points REAL,payload TEXT NOT NULL,FOREIGN KEY(run_id) REFERENCES backtest_runs(run_id));
 """
@@ -144,6 +173,35 @@ class ResearchStore:
                     underlying_last_trade_time,bid_ask_status,session_status,quote_timestamp_basis
                 ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",rows)
         return len(rows)
+
+    def save_market_feed_tick(self, tick: dict) -> None:
+        with self.connect() as con:
+            con.execute("""INSERT INTO live_market_feed_ticks(
+                instrument_key,received_at,current_ts,last_trade_time,ltp,close_price,
+                best_bid,best_ask,bid_qty,ask_qty,volume,oi,iv,delta,gamma,theta,vega,raw_payload
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",(
+                tick["instrument_key"],tick["received_at"],tick.get("current_ts"),tick.get("last_trade_time"),
+                tick.get("ltp"),tick.get("close_price"),tick.get("best_bid"),tick.get("best_ask"),
+                tick.get("bid_qty"),tick.get("ask_qty"),tick.get("volume"),tick.get("oi"),
+                tick.get("iv"),tick.get("delta"),tick.get("gamma"),tick.get("theta"),tick.get("vega"),
+                json.dumps(tick.get("raw_payload"),default=str),
+            ))
+
+    def latest_market_feed_tick(self, instrument_key: str):
+        with self.connect() as con:
+            row=con.execute("""SELECT * FROM live_market_feed_ticks
+                WHERE instrument_key=? ORDER BY received_at DESC,id DESC LIMIT 1""",(instrument_key,)).fetchone()
+            return dict(row) if row else None
+
+    def save_market_feed_event(self, event_type: str, detail: str = "") -> None:
+        with self.connect() as con:
+            con.execute("INSERT INTO market_feed_events(received_at,event_type,detail) VALUES(?,?,?)",
+                (datetime.now(timezone.utc).isoformat(),event_type,detail[:2000]))
+
+    def latest_market_feed_event(self):
+        with self.connect() as con:
+            row=con.execute("SELECT * FROM market_feed_events ORDER BY id DESC LIMIT 1").fetchone()
+            return dict(row) if row else None
 
     def save_backtest(self,run_id,symbol,model,metrics,trades,config_hash,dataset_hash,period_start=None,period_end=None):
         with self.connect() as con:
