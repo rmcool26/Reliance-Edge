@@ -41,7 +41,7 @@ def export_and_backup(day:str)->dict:
         SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided_book,
         SUM(CASE WHEN bid_ask_status!='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS invalid_or_incomplete_book,
         SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' AND session_status='REGULAR_SESSION' THEN 1 ELSE 0 END) AS regular_session_two_sided,
-        SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status='DIAGNOSTIC_OVERRIDE' THEN 1 ELSE 0 END) AS legacy_or_diagnostic
+        SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status IN ('DIAGNOSTIC_OVERRIDE','REST_REGULAR_SESSION','OUTSIDE_SESSION_DIAGNOSTIC') THEN 1 ELSE 0 END) AS legacy_or_diagnostic
         FROM forward_option_quotes WHERE substr(observed_at,1,10)=? GROUP BY symbol ORDER BY symbol""",(day,)):
         stats[row["symbol"]]=dict(row)
     destination=sqlite3.connect(backup_path)
