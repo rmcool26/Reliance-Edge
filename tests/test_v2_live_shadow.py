@@ -58,7 +58,7 @@ class LiveShadowTests(unittest.TestCase):
     def test_overview_never_presents_watch_as_buy_instruction(self):
         row=build_overview_row({
             "symbol":"RELIANCE","decision":"SETUP WATCH — NOT TRADE READY",
-            "directional_bias":"BULLISH","pattern":{"status":"CONFIRMED","pattern":"HAMMER","invalidation_level":1370},
+            "directional_bias":"BULLISH","pattern":{"status":"CONFIRMED","direction":"BULLISH","pattern":"HAMMER","invalidation_level":1370},
             "option":{"trading_symbol":"RELIANCE 1400 CE","strike":1400,"option_type":"CE","expiry":"2026-12-29",
                 "lot_size":500,"bid":20,"ask":20.5,"bid_qty":1000,"ask_qty":1000,
                 "spread_pct":.024,"premium_per_lot_inr":10250,"quote_timestamp_basis":"REST local capture only"},
