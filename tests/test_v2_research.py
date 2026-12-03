@@ -149,8 +149,13 @@ class OptionReplayTests(unittest.TestCase):
                 ("2026-12-03T07:37:58+05:30","DIVISLAB","NSE_FO|BAD",0.0,20.2))
             con.commit(); con.close()
             ResearchStore(str(path))
-            with sqlite3.connect(path) as check:
+            # sqlite3.Connection.__exit__ commits/rolls back but does not close the handle.
+            # Close explicitly so Windows can remove the TemporaryDirectory database file.
+            check=sqlite3.connect(path)
+            try:
                 rows=check.execute("SELECT bid_ask_status,session_status FROM forward_option_quotes ORDER BY id").fetchall()
+            finally:
+                check.close()
             self.assertEqual(rows[0],("TWO_SIDED_VALID","PREMARKET_LEGACY"))
             self.assertEqual(rows[1],("MISSING_OR_ZERO_BID","PREMARKET_LEGACY"))
 
