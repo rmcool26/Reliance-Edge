@@ -46,13 +46,14 @@ class FeatureTests(unittest.TestCase):
             "low": [98], "close": [102], "volume": [3000],
         })
         daily = pd.DataFrame({
-            "ts": ["2025-12-31T18:30:00Z", "2026-01-01T18:30:00Z"],
+            "ts": ["2025-12-30T18:30:00Z", "2025-12-31T18:30:00Z"],
             "open": [90,100], "high": [101,111], "low": [89,99],
             "close": [100,110], "volume": [10000,12000],
         })
         aligned = align_timeframes(five, fifteen, daily)
-        # 5m bars close before the 15m bar completes at 09:30 IST.
-        self.assertTrue(aligned["m15_close"].isna().all())
+        # 09:15 and 09:20 5m bars close before the 15m bar completes at 09:30 IST.
+        self.assertTrue(aligned["m15_close"].iloc[:2].isna().all())
+        self.assertEqual(aligned["m15_close"].iloc[2], 102.0)
         # Prior day's completed daily bar is known; current day's close is not known intraday.
         self.assertTrue((aligned["d1_close"] == 100).all())
 
