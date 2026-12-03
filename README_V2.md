@@ -12,7 +12,8 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Model C/D require completed 15m and daily history. Model D also requires timestamped verified news.
 - Option quote archive schema and ask-entry/bid-exit forward replay. Missing exit bids remain unresolved.
 - Upstox V3 historical download script and isolated research SQLite store.
-- Separate forward option-chain collector (`scripts/collect_option_quotes_v2.py`) stores observed bid/ask, sizes, Greeks and IV in the V2 DB.\n- Historical OHLCV validation report (`scripts/validate_history_v2.py`) flags data-quality anomalies for manual exchange-calendar review.
+- Separate forward option-chain collector (`scripts/collect_option_quotes_v2.py`) stores observed bid/ask, sizes, Greeks and IV in the V2 DB.
+- Historical OHLCV validation report (`scripts/validate_history_v2.py`) flags data-quality anomalies for manual exchange-calendar review.
 - Unit tests for patterns, session confirmation, indicators, model prerequisites and option fills.
 
 All backtest results are explicitly underlying-direction proxies until forward option quotes are collected. This branch does not connect to the V1 production engine, does not change production settings and cannot place broker orders.
@@ -23,6 +24,9 @@ Use a separate checkout of this branch and the existing virtual environment/depe
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -p "test_v2_*.py" -v
 .venv\Scripts\python.exe scripts\download_history_v2.py --start 2022-01-01 --end 2026-11-30 --intervals 5 15 1d
+.venv\Scripts\python.exe scripts\validate_history_v2.py
+.venv\Scripts\python.exe scripts\collect_option_quotes_v2.py --once
+.venv\Scripts\python.exe scripts\collect_option_quotes_v2.py --interval 30
 .venv\Scripts\python.exe scripts\backtest_v2.py --symbol RELIANCE --csv data\v2\historical\RELIANCE_5m.csv --model ALL
 ```
 
