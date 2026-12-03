@@ -5,7 +5,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from v2.live_shadow import _completed, _news_evidence, run_shadow_scan
-from v2.decision_summary import build_overview_row
+from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
 
@@ -68,5 +68,10 @@ class LiveShadowTests(unittest.TestCase):
         self.assertEqual(row["Option target"],"NOT VALIDATED")
         self.assertEqual(row["Gate status"],"BLOCKED")
 
-if __name__=="__main__":
+
+    def test_overview_always_contains_all_five_watchlist_symbols(self):
+        frame=build_overview([])
+        self.assertEqual(list(frame["Stock"]),["RELIANCE","HDFCBANK","TMPV","INFY","DIVISLAB"])
+        self.assertTrue((frame["Decision"]=="NO CURRENT SCAN").all())
+\nif __name__=="__main__":
     unittest.main(verbosity=2)
