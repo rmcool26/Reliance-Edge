@@ -190,6 +190,19 @@ def _news_evidence(api,symbol,now):
             "reason":("Primary issuer/exchange domain plus deterministic event phrase classification; not a semantic fact-check."
                 if primary_classified else "Headline displayed for manual review. External publisher or unclassified event cannot satisfy the hybrid news gate.")}
 
+
+def _news_gate_passes(news:dict, direction:str)->bool:
+    """A phrase-classified headline is not a verified catalyst; require explicit verified=True."""
+    score=news.get("score")
+    if news.get("verified") is not True or score is None:
+        return False
+    sign=1 if str(direction).upper()=="BULLISH" else -1
+    try:
+        return float(score)*sign>=0.15
+    except (TypeError,ValueError):
+        return False
+
+
 def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
     contracts=api.option_contracts(underlying_key)
     expiries=sorted({str(c.get("expiry")) for c in contracts if c.get("expiry")})
@@ -372,7 +385,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         sign=1 if direction=="BULLISH" else -1
         market_ok=bool(market.get("available") and market_score*sign>=0 and market.get("vix",99)<25)
         trend_ok=trend15*sign>0; daily_ok=daily_trend*sign>0
-        news_ok=bool(news.get("verified") and news.get("score") is not None and news["score"]*sign>=.15)
+        news_ok=_news_gate_passes(news,direction)
         premium_ok=bool(option_ok and max_premium>0 and option.get("premium_per_lot_inr",float("inf"))<=max_premium)
         risk_ok=bool(paper_enabled and paper_signal_enabled and research_approved and max_premium>0 and max_daily_loss>0)
         result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"pattern":True,
