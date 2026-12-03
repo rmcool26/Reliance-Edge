@@ -187,6 +187,25 @@ class ResearchStore:
                 json.dumps(tick.get("raw_payload"),default=str),
             ))
 
+    def save_market_feed_ticks(self, ticks: list[dict]) -> int:
+        if not ticks:
+            return 0
+        rows=[]
+        for tick in ticks:
+            rows.append((
+                tick["instrument_key"],tick["received_at"],tick.get("current_ts"),tick.get("last_trade_time"),
+                tick.get("ltp"),tick.get("close_price"),tick.get("best_bid"),tick.get("best_ask"),
+                tick.get("bid_qty"),tick.get("ask_qty"),tick.get("volume"),tick.get("oi"),
+                tick.get("iv"),tick.get("delta"),tick.get("gamma"),tick.get("theta"),tick.get("vega"),
+                json.dumps(tick.get("raw_payload"),default=str),
+            ))
+        with self.connect() as con:
+            con.executemany("""INSERT INTO live_market_feed_ticks(
+                instrument_key,received_at,current_ts,last_trade_time,ltp,close_price,
+                best_bid,best_ask,bid_qty,ask_qty,volume,oi,iv,delta,gamma,theta,vega,raw_payload
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",rows)
+        return len(rows)
+
     def latest_market_feed_tick(self, instrument_key: str):
         with self.connect() as con:
             row=con.execute("""SELECT * FROM live_market_feed_ticks
