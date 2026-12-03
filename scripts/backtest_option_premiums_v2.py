@@ -40,7 +40,7 @@ def _load_candidates(con):
     return list(candidates.values())
 
 
-def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,all_in_cost_bps,max_spread_pct=0.025,delta_min=0.35,delta_max=0.65,min_volume=100,min_oi=1000):
+def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,all_in_cost_bps,max_spread_pct=0.025,delta_min=0.35,delta_max=0.65,min_volume=100,min_oi=1000,exit_quote_max_age_seconds=5):
     payload=candidate["payload"]; option=payload["option"]; symbol=payload["symbol"]
     key=option["instrument_key"]; lot=int(option.get("lot_size") or 0)
     if lot<=0: return {"status":"UNRESOLVED","reason":"Missing contract lot size."}
@@ -79,7 +79,14 @@ def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,a
             chosen=tick; reason="TARGET"
             break
     if chosen is None and not exits.empty:
-        chosen=exits.iloc[-1]
+        last_quote=exits.iloc[-1]
+        quote_gap_seconds=(exit_deadline-last_quote.observed_at).total_seconds()
+        if quote_gap_seconds>exit_quote_max_age_seconds:
+            return {"status":"UNRESOLVED","symbol":symbol,"instrument_key":key,
+                "entry_at":entry_time.isoformat(),"entry_ask":float(entry.ask),
+                "exit_at":None,"exit_bid":None,"quantity":lot,
+                "reason":f"Last valid exit bid is stale by {quote_gap_seconds:.1f}s at the time/session exit; P&L not fabricated."}
+        chosen=last_quote
         reason="FORCE_EXIT" if force_time<=time_exit else "TIME_STOP"
     if chosen is None:
         return {"status":"UNRESOLVED","symbol":symbol,"instrument_key":key,"entry_at":entry_time.isoformat(),
@@ -133,6 +140,8 @@ def main():
     parser.add_argument("--delta-max",type=float,default=0.65)
     parser.add_argument("--min-volume",type=int,default=100)
     parser.add_argument("--min-oi",type=int,default=1000)
+    parser.add_argument("--exit-quote-max-age-seconds",type=float,default=5.0,
+        help="Maximum quote age allowed for time/forced exit; older last bids remain unresolved.")
     args=parser.parse_args()
     db=ROOT/"data"/"v2"/"research.db"
     if not db.exists(): raise SystemExit("V2 research.db not found.")
@@ -158,7 +167,8 @@ def main():
             cohort=[]
             for candidate in candidates:
                 trade=_simulate(candidate,quotes,stop,target,args.max_hold_minutes,force_exit,args.cost_bps_per_side,
-                    args.max_spread_pct,args.delta_min,args.delta_max,args.min_volume,args.min_oi)
+                    args.max_spread_pct,args.delta_min,args.delta_max,args.min_volume,args.min_oi,
+                    args.exit_quote_max_age_seconds)
                 if trade.get("status")!="UNRESOLVED":
                     trade.update({"signal_id":candidate["signal_id"],"symbol":candidate["payload"].get("symbol")})
                 else:
@@ -173,6 +183,7 @@ def main():
         "historical_preopen_rows_excluded":True,"candidate_signals":len(candidates),
         "quotes_rows":len(quotes),"stops":stops,"targets":targets,"max_hold_minutes":args.max_hold_minutes,
         "force_exit_ist":"15:20","all_in_cost_bps_per_side_assumption":args.cost_bps_per_side,
+        "exit_quote_max_age_seconds":args.exit_quote_max_age_seconds,
         "entry_filters":{"max_spread_pct":args.max_spread_pct,"delta_min":args.delta_min,
             "delta_max":args.delta_max,"min_volume":args.min_volume,"min_oi":args.min_oi,
             "minimum_bid_qty_lots":1,"minimum_ask_qty_lots":1},
