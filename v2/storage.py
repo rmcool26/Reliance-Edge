@@ -237,6 +237,63 @@ class ResearchStore:
                 instrument_key,received_at,current_ts,last_trade_time,ltp,close_price,
                 best_bid,best_ask,bid_qty,ask_qty,volume,oi,iv,delta,gamma,theta,vega,raw_payload
             ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",rows)
+            # Persist every timestamped option-feed update into the option replay archive.
+            # current_ts is the V3 feed event time; received_at is retained as local ingestion time in payload.
+            instrument_map={r["instrument_key"]:dict(r) for r in con.execute("SELECT * FROM feed_instruments")}
+            underlying_by_symbol={}
+            for tick in ticks:
+                meta=instrument_map.get(tick["instrument_key"])
+                if meta and meta["instrument_role"]=="UNDERLYING" and tick.get("ltp") is not None:
+                    underlying_by_symbol[meta["symbol"]]=float(tick["ltp"])
+            # Fall back to the newest prior underlying tick for symbols whose underlying was not in this message.
+            for symbol in {m["symbol"] for m in instrument_map.values() if m["instrument_role"]=="UNDERLYING"}:
+                if symbol in underlying_by_symbol:
+                    continue
+                row=con.execute("""SELECT t.ltp FROM live_market_feed_ticks t
+                    JOIN feed_instruments i ON i.instrument_key=t.instrument_key
+                    WHERE i.symbol=? AND i.instrument_role='UNDERLYING'
+                    ORDER BY t.received_at DESC,t.id DESC LIMIT 1""",(symbol,)).fetchone()
+                if row and row["ltp"] is not None:
+                    underlying_by_symbol[symbol]=float(row["ltp"])
+            option_rows=[]
+            for tick in ticks:
+                meta=instrument_map.get(tick["instrument_key"])
+                if not meta or meta["instrument_role"]!="OPTION":
+                    continue
+                event_time=tick.get("current_ts")
+                if not event_time:
+                    continue
+                bid=tick.get("best_bid"); ask=tick.get("best_ask")
+                if bid is None or bid<=0:
+                    quality="MISSING_OR_ZERO_BID"
+                elif ask is None or ask<=0:
+                    quality="MISSING_OR_ZERO_ASK"
+                elif bid>ask:
+                    quality="CROSSED_MARKET"
+                else:
+                    quality="TWO_SIDED_VALID"
+                payload={
+                    "received_at":tick.get("received_at"),
+                    "current_ts":tick.get("current_ts"),
+                    "last_trade_time":tick.get("last_trade_time"),
+                    "source":"Upstox Market Data Feed V3",
+                }
+                option_rows.append((
+                    event_time,meta["symbol"],tick["instrument_key"],meta.get("trading_symbol"),
+                    meta.get("expiry"),meta.get("strike"),meta.get("option_type"),
+                    bid,ask,tick.get("bid_qty"),tick.get("ask_qty"),tick.get("ltp"),
+                    tick.get("volume"),tick.get("oi"),tick.get("delta"),tick.get("gamma"),
+                    tick.get("theta"),tick.get("vega"),tick.get("iv"),
+                    underlying_by_symbol.get(meta["symbol"]),"upstox_market_data_feed_v3",
+                    json.dumps(payload,default=str),tick.get("last_trade_time"),quality,
+                    "REGULAR_SESSION","UPSTOX_V3_CURRENTTS"
+                ))
+            if option_rows:
+                con.executemany("""INSERT INTO forward_option_quotes(
+                    observed_at,symbol,instrument_key,trading_symbol,expiry,strike,option_type,
+                    bid,ask,bid_qty,ask_qty,ltp,volume,oi,delta,gamma,theta,vega,iv,underlying_price,
+                    source,payload,underlying_last_trade_time,bid_ask_status,session_status,quote_timestamp_basis
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",option_rows)
         return len(rows)
 
     def latest_market_feed_tick(self, instrument_key: str):
