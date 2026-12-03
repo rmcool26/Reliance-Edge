@@ -326,6 +326,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         price_loc=1 if latest5.close>latest5.vwap else -1 if latest5.close<latest5.vwap else 0
         momentum=1 if latest5.ema9>latest5.ema21 and latest5.close>latest5.ema9 else -1 if latest5.ema9<latest5.ema21 and latest5.close<latest5.ema9 else 0
         relvol=min(1.0,max(0.0,(float(latest5.relative_volume)-.8))) if pd.notna(latest5.relative_volume) else 0.0
+        api._v2_news_max_age_hours=float(cfg.get("v2",{}).get("news",{}).get("max_age_hours",24))
         news=_news_evidence(api,symbol,now); result["news"]=news
         option,option_reason=_select_option(api,symbol,key,direction,spot,cfg,now.date(),store,now)
         result["option"]=option
@@ -347,7 +348,6 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         news_ok=bool(news.get("primary_source_classified") and news.get("score") is not None and news["score"]*sign>=.15)
         premium_ok=bool(option_ok and max_premium>0 and option.get("premium_per_lot_inr",float("inf"))<=max_premium)
         risk_ok=bool(paper_enabled and paper_signal_enabled and research_approved and max_premium>0 and max_daily_loss>0)
-        api._v2_news_max_age_hours=float(cfg.get("v2",{}).get("news",{}).get("max_age_hours",24))
         result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"pattern":True,
             "trend15":trend_ok,"daily_trend":daily_ok,"primary_source_catalyst":news_ok,"market_context":market_ok,
             "option_live_feed":option_ok,"option_liquidity":option_ok,"premium_budget":premium_ok,
