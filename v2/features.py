@@ -49,6 +49,6 @@ def align_timeframes(bars_5m: pd.DataFrame,bars_15m: pd.DataFrame,bars_1d: pd.Da
     base["available_at"]=base.ts+pd.Timedelta(minutes=5)
     base=base.sort_values("available_at")
     m15=prep(bars_15m,"m15",15).sort_values("available_at")
-    daily=prep(bars_1d,"d1",24*60+15*60+30).sort_values("available_at")
+    daily=prep(bars_1d,"d1",15*60+30).sort_values("available_at")
     out=pd.merge_asof(base,m15,on="available_at",direction="backward",allow_exact_matches=True)
     return pd.merge_asof(out,daily,on="available_at",direction="backward",allow_exact_matches=True)
