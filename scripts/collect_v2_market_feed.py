@@ -189,6 +189,7 @@ def main():
     log.info("[feed] starting MarketDataStreamerV3 full mode")
     feed_thread=threading.Thread(target=streamer.connect,name="upstox-v3-feed",daemon=True)
     feed_thread.start()
+    next_recenter=time.monotonic()+300
     try:
         while True:
             now=datetime.now(IST)
@@ -201,7 +202,8 @@ def main():
                 store.save_market_feed_event("THREAD_EXITED","Market Data Feed V3 connect thread exited.")
                 break
             # Re-centre the subscribed option strikes every five minutes as spot moves.
-            if int(time.monotonic()) % 300 == 0:
+            if time.monotonic() >= next_recenter:
+                next_recenter=time.monotonic()+300
                 try:
                     refreshed, refreshed_meta = _discover_keys(api,settings,wing_count=args.wing_count)
                     additions=sorted(set(refreshed)-subscribed)
