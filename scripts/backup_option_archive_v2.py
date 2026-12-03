@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, csv, gzip, hashlib, json, sqlite3
+import argparse, csv, gzip, hashlib, json, sqlite3, io
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -25,13 +25,17 @@ def export_and_backup(day:str)->dict:
     con=sqlite3.connect(DB,timeout=30); con.row_factory=sqlite3.Row
     query="SELECT * FROM forward_option_quotes WHERE substr(observed_at,1,10)=? ORDER BY observed_at,symbol,instrument_key"
     count=0
-    with gzip.open(csv_path,"wt",encoding="utf-8",newline="") as handle:
-        writer=None
-        for row in con.execute(query,(day,)):
-            if writer is None:
-                writer=csv.DictWriter(handle,fieldnames=list(row.keys()))
-                writer.writeheader()
-            writer.writerow(dict(row)); count+=1
+    # Stable gzip header (mtime=0, no embedded filename) makes the CSV hash reproducible
+    # when the same rows are exported again.
+    with csv_path.open("wb") as raw_file:
+        with gzip.GzipFile(filename="",mode="wb",fileobj=raw_file,mtime=0) as gz_file:
+            with io.TextIOWrapper(gz_file,encoding="utf-8",newline="") as handle:
+                writer=None
+                for row in con.execute(query,(day,)):
+                    if writer is None:
+                        writer=csv.DictWriter(handle,fieldnames=list(row.keys()))
+                        writer.writeheader()
+                    writer.writerow(dict(row)); count+=1
     if count==0:
         csv_path.unlink(missing_ok=True)
     stats={}
@@ -54,7 +58,7 @@ def export_and_backup(day:str)->dict:
     manifest={"date":day,"records":count,"symbols":stats,
         "csv_gzip":str(csv_path.relative_to(ROOT)) if count else None,"csv_sha256":csv_hash,
         "database_backup":str(backup_path.relative_to(ROOT)),"database_backup_sha256":backup_hash,
-        "source_timestamp_note":"observed_at is local collector capture time; Upstox REST option-chain schema does not expose a per-contract exchange quote timestamp."}
+        "source_timestamp_note":"Rows with quote_timestamp_basis=UPSTOX_V3_CURRENTTS use the Upstox Market Data Feed V3 event timestamp; REST_REGULAR_SESSION/legacy rows use local REST capture time only and are not exchange-timestamped execution evidence."}
     manifest_path.write_text(json.dumps(manifest,indent=2),encoding="utf-8")
     return manifest
 
