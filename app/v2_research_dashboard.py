@@ -40,7 +40,7 @@ def read_archive(db_path:str):
                    SUM(CASE WHEN bid_ask_status='MISSING_OR_ZERO_ASK' THEN 1 ELSE 0 END) AS missing_ask,
                    SUM(CASE WHEN bid_ask_status='CROSSED_MARKET' THEN 1 ELSE 0 END) AS crossed,
                    SUM(CASE WHEN session_status='REGULAR_SESSION' THEN 1 ELSE 0 END) AS regular_session_rows,
-                   SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status='DIAGNOSTIC_OVERRIDE' THEN 1 ELSE 0 END) AS legacy_or_diagnostic_rows,
+                   SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status IN ('DIAGNOSTIC_OVERRIDE','REST_REGULAR_SESSION','OUTSIDE_SESSION_DIAGNOSTIC') THEN 1 ELSE 0 END) AS legacy_or_diagnostic_rows,
                    MAX(observed_at) AS latest_capture
             FROM forward_option_quotes GROUP BY symbol ORDER BY symbol
         """,con)
