@@ -82,6 +82,17 @@ class ResearchStore:
                 con.execute("UPDATE forward_option_quotes SET session_status=?,quote_timestamp_basis='LOCAL_CAPTURE_ONLY' WHERE id=?",(label,row["id"]))
             except Exception:
                 con.execute("UPDATE forward_option_quotes SET session_status='LEGACY_TIME_UNPARSED' WHERE id=?",(row["id"],))
+        # Backfill quote quality for legacy snapshots using archived bid/ask values.
+        # This classifies book shape only; it does not prove freshness or executable size.
+        con.execute("""UPDATE forward_option_quotes
+            SET bid_ask_status = CASE
+                WHEN bid IS NULL OR bid <= 0 THEN 'MISSING_OR_ZERO_BID'
+                WHEN ask IS NULL OR ask <= 0 THEN 'MISSING_OR_ZERO_ASK'
+                WHEN bid > ask THEN 'CROSSED_MARKET'
+                ELSE 'TWO_SIDED_VALID'
+            END
+            WHERE bid_ask_status='UNASSESSED' OR bid_ask_status IS NULL OR bid_ask_status=''
+        """)
 
     @contextmanager
     def connect(self):
