@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse, csv, gzip, hashlib, json, sqlite3
 from datetime import date
 from pathlib import Path
+import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 DB=ROOT/"data"/"v2"/"research.db"
@@ -11,6 +12,10 @@ def export_and_backup(day:str)->dict:
     date.fromisoformat(day)
     if not DB.exists():
         raise FileNotFoundError(f"V2 research database not found: {DB}")
+    # Apply additive V2 schema migrations and classify older pre-session captures before exporting.
+    sys.path.insert(0, str(ROOT))
+    from v2.storage import ResearchStore
+    ResearchStore(str(DB))
     export_dir=ROOT/"data"/"v2"/"exports"; backup_dir=ROOT/"data"/"v2"/"backups"
     export_dir.mkdir(parents=True,exist_ok=True); backup_dir.mkdir(parents=True,exist_ok=True)
     csv_path=export_dir/f"option_quotes_{day}.csv.gz"
