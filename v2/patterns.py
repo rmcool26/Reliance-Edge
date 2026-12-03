@@ -91,15 +91,24 @@ def detect_patterns(df: pd.DataFrame) -> list[PatternEvent]:
         row=x.iloc[idx]
         has_next=idx+1<len(x)
         nxt=x.iloc[idx+1] if has_next else None
+        same_session = False
+        if has_next:
+            try:
+                t0 = pd.to_datetime(row.ts, utc=True).tz_convert("Asia/Kolkata").date()
+                t1 = pd.to_datetime(nxt.ts, utc=True).tz_convert("Asia/Kolkata").date()
+                same_session = t0 == t1
+            except Exception:
+                same_session = True
+        can_confirm = has_next and same_session
         if direction=="BULLISH":
-            passed=bool(float(nxt.close)>float(row.high)) if has_next else False
+            passed=bool(float(nxt.close)>float(row.high)) if can_confirm else False
         elif direction=="BEARISH":
-            passed=bool(float(nxt.close)<float(row.low)) if has_next else False
+            passed=bool(float(nxt.close)<float(row.low)) if can_confirm else False
         else:
             passed=False
-        status="CONFIRMED" if passed else "EXPIRED" if has_next else "PENDING_NEXT_BAR"
+        status="CONFIRMED" if passed else "EXPIRED_SESSION_BOUNDARY" if has_next and not same_session else "EXPIRED" if has_next else "PENDING_NEXT_BAR"
         events.append(PatternEvent(name,direction,idx,str(row.ts),float(row.high),float(row.low),float(row.close),
-            idx+1 if has_next else None,str(nxt.ts) if has_next else None,float(nxt.close) if has_next else None,
+            idx+1 if can_confirm else None,str(nxt.ts) if can_confirm else None,float(nxt.close) if can_confirm else None,
             status,float(row.low if direction=="BULLISH" else row.high)))
 
     for i in range(len(x)):
