@@ -22,7 +22,7 @@ def model_signal(model:str,*,direction:str,pattern:PatternEvent|None,trend15:flo
         return ResearchDecision(model,"NO TRADE",0.0,False,("No directional setup supplied.",))
     sign=1 if side=="BULLISH" else -1
     pattern_ok=bool(pattern and pattern.status=="CONFIRMED" and pattern.direction==side)
-    vals={"news":max(-1,min(1,float(news_score))) if news_score is not None and news_verified else 0.0,
+    vals={"news":sign*max(-1,min(1,float(news_score))) if news_score is not None and news_verified else 0.0,
           "trend15":sign*max(-1,min(1,trend15)),"price_location":sign*max(-1,min(1,price_location)),
           "pattern":1.0 if pattern_ok else -1.0,"vwap_momentum":sign*max(-1,min(1,vwap_momentum)),
           "relative_volume":max(0,min(1,relative_volume)),"market_sector":sign*max(-1,min(1,market_sector))}
