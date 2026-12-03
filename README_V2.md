@@ -11,7 +11,8 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Models A/B/C/D underlying-direction research backtester, using next-bar open fills and per-side cost assumptions.
 - Model C/D require completed 15m and daily history. Model D also requires timestamped verified news.
 - Option quote archive schema and ask-entry/bid-exit forward replay. Missing exit bids remain unresolved.
-- Upstox V3 historical download script and isolated research SQLite store.\n- Separate forward option-chain collector (`scripts/collect_option_quotes_v2.py`) stores observed bid/ask, sizes, Greeks and IV in the V2 DB.\n- Historical OHLCV validation report (`scripts/validate_history_v2.py`) flags data-quality anomalies for manual exchange-calendar review.
+- Upstox V3 historical download script and isolated research SQLite store.
+- Separate forward option-chain collector (`scripts/collect_option_quotes_v2.py`) stores observed bid/ask, sizes, Greeks and IV in the V2 DB.\n- Historical OHLCV validation report (`scripts/validate_history_v2.py`) flags data-quality anomalies for manual exchange-calendar review.
 - Unit tests for patterns, session confirmation, indicators, model prerequisites and option fills.
 
 All backtest results are explicitly underlying-direction proxies until forward option quotes are collected. This branch does not connect to the V1 production engine, does not change production settings and cannot place broker orders.
