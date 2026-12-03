@@ -18,6 +18,9 @@ st.info("This is a V2 research monitor, not the V1 multi-stock trading dashboard
 
 now=datetime.now(IST)
 st.caption(f"Local time: {now:%d %b %Y, %H:%M:%S} IST · Database: {DB}")
+if st.button("Refresh monitor now"):
+    st.cache_data.clear()
+    st.rerun()
 
 if not DB.exists():
     st.error("V2 research database not found. Start the V2 option collector once to initialize it.")
