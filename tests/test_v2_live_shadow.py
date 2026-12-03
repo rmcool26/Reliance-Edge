@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, run_shadow_scan
+from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, run_shadow_scan
 from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -164,6 +164,35 @@ class LiveShadowTests(unittest.TestCase):
         self.assertFalse(result["primary_source_classified"])
         self.assertIsNone(result["score"])
         self.assertEqual(result["event_class"],"UNVERIFIED_CONFLICTED")
+
+
+    def test_market_segment_requires_current_session_market_info(self):
+        import tempfile, json
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_event("CONNECTED","socket opened")
+            store.save_market_feed_event("MARKET_INFO",json.dumps({
+                "marketInfo":{"segmentStatus":{"NSE_FO":"NORMAL_OPEN"}}
+            }))
+            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,tzinfo=IST))
+            self.assertEqual(status,"NORMAL_OPEN")
+
+    def test_market_segment_rejects_old_or_stopped_feed_state(self):
+        import tempfile, json
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_event("CONNECTED","old socket")
+            store.save_market_feed_event("MARKET_INFO",json.dumps({
+                "marketInfo":{"segmentStatus":{"NSE_FO":"NORMAL_OPEN"}}
+            }))
+            store.save_market_feed_event("STOPPED","collector stopped")
+            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,tzinfo=IST))
+            self.assertIsNone(status)
+            self.assertIn("STOPPED",reason)
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
