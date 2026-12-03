@@ -116,6 +116,47 @@ with right:
     else:
         st.warning("Run scripts\\validate_history_v2.py to create the validation report.")
 
+st.subheader("V2 intraday shadow decisions")
+signal_path=ROOT/"data"/"v2"/"research"/"live_signals_latest.json"
+if signal_path.exists():
+    try:
+        signal_report=json.loads(signal_path.read_text(encoding="utf-8"))
+        st.caption(f"Generated: {signal_report.get('generated_at','—')} · Mode: {signal_report.get('mode','—')} · Broker orders sent: {signal_report.get('paper_orders_sent',False)}")
+        market_state=signal_report.get("market_state","UNKNOWN")
+        summary=signal_report.get("summary","No summary available")
+        if market_state=="OPEN":
+            st.success(summary)
+        elif market_state in ("OPENING_WAIT","ENTRY_WINDOW_CLOSED"):
+            st.info(summary)
+        else:
+            st.warning(summary)
+        decision_rows=[]
+        for item in signal_report.get("symbols",[]):
+            decision_rows.append({
+                "Symbol":item.get("symbol"),
+                "Decision":item.get("decision"),
+                "Directional bias":item.get("directional_bias"),
+                "Candidate":item.get("candidate"),
+                "Research score (not probability)":item.get("score"),
+                "Option":(item.get("option") or {}).get("trading_symbol"),
+                "Paper entry eligible":item.get("paper_entry_eligible",False),
+            })
+        if decision_rows:
+            st.dataframe(pd.DataFrame(decision_rows),width="stretch",hide_index=True)
+            with st.expander("Decision explanations and failed gates"):
+                for item in signal_report.get("symbols",[]):
+                    st.markdown(f"**{item.get('symbol')} — {item.get('decision')}**")
+                    st.write("Pattern:",(item.get("pattern") or {}).get("pattern","—"))
+                    st.write("Gate status:",item.get("gates") or {})
+                    for reason in item.get("reasons",[]):
+                        st.write(f"• {reason}")
+                    st.divider()
+        st.caption("WATCH is a research direction only. It is not a buy recommendation. V2 paper entry is disabled until the research release and rupee risk budgets are approved.")
+    except Exception as exc:
+        st.error(f"Could not read latest V2 shadow decision report: {type(exc).__name__}: {exc}")
+else:
+    st.info("No V2 shadow decision report yet. Run scripts\\run_v2_shadow.py --once during market hours to generate one.")
+
 st.subheader("Latest observed option quotes")
 st.dataframe(latest,width="stretch",hide_index=True)
 st.download_button("Download latest 100 quote rows (CSV)",latest.to_csv(index=False).encode("utf-8"),
