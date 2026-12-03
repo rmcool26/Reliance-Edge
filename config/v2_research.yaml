@@ -54,6 +54,7 @@ option_filters:
   maximum_live_quote_age_seconds: 5
   maximum_underlying_feed_age_seconds: 5
   maximum_market_feed_age_seconds: 5
+  maximum_future_feed_clock_skew_seconds: 5
 session:
   no_entry_before: "09:30"
   no_new_entry_after: "14:45"
