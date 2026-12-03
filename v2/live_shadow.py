@@ -58,18 +58,64 @@ def _completed(df,minutes,now):
     return x.sort_values("ts").drop_duplicates("ts").reset_index(drop=True)
 
 
-def _fresh_feed_quote(store,instrument_key,now,max_age_seconds):
+def _fresh_feed_quote(store,instrument_key,now,max_age_seconds,max_future_skew_seconds=5.0):
     row=store.latest_market_feed_tick(instrument_key)
     if not row: return None,"No V3 WebSocket tick archived for this instrument."
     received=_timestamp(row.get("received_at"))
     current=_timestamp(row.get("current_ts"))
     if not received or not current: return None,"V3 feed timestamp is missing."
-    age=(now-received).total_seconds(); feed_age=(now-current).total_seconds()
-    if age < -2 or feed_age < -2: return None,"V3 feed timestamp is in the future; check PC clock synchronisation."
-    age=max(age,feed_age)
-    if age>max_age_seconds: return None,f"V3 feed stale ({age:.1f}s; limit {max_age_seconds:.1f}s)."
-    result=dict(row); result["feed_age_seconds"]=round(age,3)
+    received_age=(now-received).total_seconds()
+    source_age=(now-current).total_seconds()
+    source_clock_skew=(current-received).total_seconds()
+    # The websocket event clock can lead the PC clock by a small amount. Measure
+    # liveness from local receipt time, tolerate only a bounded source-clock lead,
+    # and never display a negative quote age.
+    if received_age < -2:
+        return None,"Local receipt timestamp is in the future; check Windows clock synchronisation."
+    if source_age < -float(max_future_skew_seconds):
+        return None,(f"V3 source clock is ahead of the PC by {-source_age:.1f}s "
+                     f"(allowed {max_future_skew_seconds:.1f}s); synchronise Windows time.")
+    effective_age=max(0.0,received_age,source_age)
+    if effective_age>max_age_seconds:
+        return None,f"V3 feed stale ({effective_age:.1f}s; limit {max_age_seconds:.1f}s)."
+    result=dict(row)
+    result["feed_age_seconds"]=round(effective_age,3)
+    result["feed_clock_skew_seconds"]=round(source_clock_skew,3)
     return result,"Fresh V3 WebSocket quote."
+
+
+def _load_completed_session_candles(api,instrument_key,now):
+    """Combine V3 historical candles through yesterday with V3 intraday candles for today."""
+    today=now.astimezone(IST).date()
+    yesterday=today-timedelta(days=1)
+    minute_start=today-timedelta(days=28)  # V3 1–15m historical retrieval limit is one month.
+    historical5=api.candles_range(instrument_key,minute_start,yesterday,interval=5)
+    historical15=api.candles_range(instrument_key,minute_start,yesterday,interval=15)
+    intraday5=api.intraday_candles(instrument_key,interval=5)
+    intraday15=api.intraday_candles(instrument_key,interval=15)
+    daily_start=today-timedelta(days=180)
+    encoded_key=quote(instrument_key,safe="")
+    daily_payload=api.get(
+        f"/v3/historical-candle/{encoded_key}/days/1/{yesterday.isoformat()}/{daily_start.isoformat()}"
+    )
+    daily_rows=(daily_payload.get("data") or {}).get("candles") or []
+    bars5=_completed(_candles_frame(list(historical5 or [])+list(intraday5 or [])),5,now)
+    bars15=_completed(_candles_frame(list(historical15 or [])+list(intraday15 or [])),15,now)
+    daily=_candles_frame(daily_rows)
+    if not daily.empty:
+        daily["ts"]=pd.to_datetime(daily.ts,utc=True,errors="coerce")
+        daily=(daily.dropna(subset=["ts"]).sort_values("ts")
+               .drop_duplicates("ts").reset_index(drop=True))
+        daily=daily[pd.to_datetime(daily.ts,utc=True).dt.tz_convert(IST).dt.date<today].reset_index(drop=True)
+    today5=bars5[pd.to_datetime(bars5.ts,utc=True).dt.tz_convert(IST).dt.date==today].reset_index(drop=True)
+    diagnostics={
+        "historical_5m_rows":len(historical5 or []),"today_intraday_5m_rows":len(intraday5 or []),
+        "completed_5m_rows":len(bars5),"today_completed_5m_rows":len(today5),
+        "historical_15m_rows":len(historical15 or []),"today_intraday_15m_rows":len(intraday15 or []),
+        "completed_15m_rows":len(bars15),"completed_daily_rows":len(daily),
+        "as_of_ist":now.astimezone(IST).isoformat(),
+    }
+    return bars5,bars15,daily,today5,diagnostics
 
 
 def _market_segment_status(store,now):
