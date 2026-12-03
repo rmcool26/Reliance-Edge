@@ -6,14 +6,34 @@
 | 1 | Download 5m/15m/daily history in valid API chunks | Coverage and gaps report per symbol/timeframe |
 | 2 | Candlestick and next-bar engine | Six pattern tests + no-lookahead tests |
 | 3 | Models A/B/C/D backtester | Reproducible logs, metrics, chronological OOS reports |
-| 4 | Option archive and Greeks analysis | Actual timestamped quotes and ask/bid fills |
-| 5 | V2 shadow then paper | Session audit, EOD reconciliation and risk limits |
-| 6 | Staging dashboard | Local five-stock decision overview now added; live feed, backtest lab, options and risk analytics remain in progress |
+| 4 | Option archive and Greeks analysis | REST discovery separated from V3 timestamped option ticks; V3 ticks populate replay archive |
+| 5 | V2 shadow then paper | Five-stock shadow scanner connected to fresh V3 feed; paper release remains blocked |
+| 6 | Staging dashboard | Local five-stock decision desk includes V3 health, walk-forward and option-premium grid panels |
 
-## This branch's initial delivery
-Implemented foundations: pattern detector, next-bar status, feature calculations, strict completed 15m/daily as-of alignment, A/B/C/D underlying proxy backtest, research SQLite schema, historical Upstox downloader, history-validation report, session-aware option quote collector, forward quote quality fields, daily compressed CSV/SQLite backup, Windows Task Scheduler installer, malformed-session research preparation, CLI backtest runner, option quote replay and automated tests.
+## Current branch delivery
 
-Not yet complete: historical verified-news event ingestion, automated walk-forward orchestration, full market/sector historical pipeline, live V2 engine integration, continuous option quote collector, full option-paper replay/report, risk-model comparison, staging dashboard and 60–90 session paper operation.
+- Isolated V2 config loader and V2-only research SQLite store; production V1 `live` is untouched.
+- Six directional candlestick patterns with next completed 5m-bar confirmation and session-boundary protections.
+- EMA/RSI/ATR/VWAP/relative volume; completed 5m/15m/daily context alignment.
+- Models A/B/C/D underlying-direction backtester and chronological train/validation/locked-test reporting.
+- Session-aware REST option discovery archive, clearly labelled REST capture rather than exchange-timestamped evidence.
+- Upstox Market Data Feed V3 full-mode collector for five stocks, NIFTY, India VIX and nearby CE/PE contracts. It records feed event timestamp, LTT, best bid/ask and quantities, volume, OI and Greeks; strike subscriptions are re-centred every five minutes.
+- V3 instrument metadata maps option ticks to underlying, expiry, strike, option type and lot size. V3 option ticks populate the premium replay table with `UPSTOX_V3_CURRENTTS` provenance.
+- Option premium stop/target grid backtester uses ask-side entries, bid-side exits, one-lot depth validation and unresolved missing exits.
+- Four Windows tasks: REST collector, V3 feed, shadow scanner and daily backup.
+- Local V2 dashboard at `127.0.0.1:8502`: five-stock decision table, feed-health panel, archive quality, walk-forward summary, premium grid and failed-gate explanations.
+
+## Still required before paper or live release
+
+- Reliable instrument/strike recenter and feed reconnect tests on the user's Windows/Upstox account.
+- Historical verified-news event ingestion and event classification. A publisher or official domain is provenance, not factual verification; hybrid news gate remains blocked.
+- Fundamental snapshots and corporate-action reconciliation, especially TMPV demerger continuity.
+- Real out-of-sample performance review across all five stocks, multiple regimes and patterns, including transaction costs.
+- A complete statutory fee/tax model and robust option exit optimisation. Premium grid is research only.
+- Paper position ledger, risk enforcement, daily loss lock and forced session exit.
+- 60–90 prospective sessions of shadow/paper reconciliation before release.
+
+No paper entries or live broker orders are enabled. V2 currently reports shadow decisions only; it must not be used as a live instruction until the release gates are approved.
 
 ## Run locally
 Use an isolated checkout of v2-research and the existing Windows V1 virtual environment. The V2 research DB is separate.
