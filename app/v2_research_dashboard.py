@@ -210,6 +210,7 @@ def live_dashboard():
                 st.markdown(f"**{item.get('symbol')} — {item.get('decision','NO TRADE')} · {item.get('directional_bias','NO CLEAR BIAS')}**")
                 st.write("15m analysis:",item.get("trend15_label","—"),"|",p15 or "No recent confirmed 15m directional pattern")
                 st.write("5m entry:",p5 or item.get("entry_pattern_candidate") or "No aligned next-bar confirmation")
+                st.write("Candle history diagnostics:",item.get("candle_diagnostics") or "Not fetched because an earlier data gate failed")
                 st.write("Identified findings:",item.get("identified_findings") or [])
                 st.write("News:",news or "Unavailable")
                 st.write("Fundamentals:",fundamentals or "Unavailable; quarterly context only")
