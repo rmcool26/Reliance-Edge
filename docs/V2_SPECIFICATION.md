@@ -3,8 +3,8 @@
 ## Frozen baseline
 - Five-stock universe: RELIANCE, HDFCBANK, TMPV, INFY, DIVISLAB.
 - Intraday long options only; paper execution only; no overnight positions.
-- Entry: completed 5-minute candle. Context: completed 15-minute trend and daily levels.
-- Candle confirmation: immediately following completed 5-minute candle must close beyond the pattern candle extreme.
+- Analysis: completed 15-minute trend and 15-minute candle pattern, with previous completed daily context. Entry: completed 5-minute candle pattern and next-bar confirmation.
+- 5m entry confirmation: the immediately following completed 5-minute candle must close beyond the 5m pattern candle extreme. The 15m analysis bias must agree with the 5m trigger.
 - Hybrid news: verified, relevant and timestamp-eligible catalyst plus price action.
 - Research: historical underlying testing plus prospective archive of actual option premiums.
 - Production live branch, V1 settings, database and runtime remain untouched.
@@ -65,3 +65,11 @@ These are research hurdles, not claims of profitability.
 - A dashboard-only ValueError came from converting default SQLite tuple rows to dictionaries in the feed-health view. The dashboard has been changed to use sqlite3.Row, and the feed-health panel now exposes per-instrument freshness and the latest V3 log.
 - The V2 monitor now auto-refreshes every 10 seconds using Streamlit fragments, matching the V1 monitor's refresh cadence.
 - Historical walk-forward has not yet been run on the prepared datasets, and the option-premium grid has no output until eligible alerts and V3 option ticks are available. Therefore the research acceptance gates remain open.
+
+
+## V2 live-signal release (2026-12-03)
+- Scanner mode is LIVE_SIGNAL_ONLY; it uses live Upstox V3 data and refreshes analysis every 30 seconds during the entry window.
+- 15m EMA trend defines directional bias. A recent confirmed 15m candle pattern is displayed as analysis context; a fresh conflicting 15m pattern suppresses the setup.
+- A matching 5m directional pattern confirmed by the next completed 5m candle is required for SETUP WATCH. A 5m pattern against the 15m direction is NO TRADE.
+- The compact overview includes the finding column (15m/5m patterns, news event and other observed context); full factor evidence is in the stock expander.
+- Paper entry and broker orders remain disabled. The current news classifier is not a fact-verification service, so the verified-news hard gate remains closed until an independent verification pipeline is implemented and tested.
