@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, _news_gate_passes, _recent_confirmed_events, run_shadow_scan
+from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _load_completed_session_candles, _market_segment_status, _news_gate_passes, _recent_confirmed_events, run_shadow_scan
 from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -245,6 +245,74 @@ class LiveShadowTests(unittest.TestCase):
         self.assertIn("HAMMER",row["5m Entry"])
         self.assertIn("UNVERIFIED_ORDER_WIN",row["Identified finding"])
         self.assertEqual(row["Decision"],"SETUP WATCH")
+
+
+    def test_v3_feed_small_future_clock_skew_uses_receipt_age_not_negative_age(self):
+        import tempfile
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_tick({"instrument_key":"NSE_EQ|TEST",
+                "received_at":"2026-12-03T04:00:00+00:00",
+                "current_ts":"2026-12-03T04:00:04+00:00","ltp":100})
+            now=datetime(2026,12,3,9,30,3,tzinfo=IST)
+            row,reason=_fresh_feed_quote(store,"NSE_EQ|TEST",now,5,5)
+            self.assertIsNotNone(row)
+            self.assertEqual(row["feed_age_seconds"],3.0)
+            self.assertEqual(row["feed_clock_skew_seconds"],4.0)
+            self.assertGreaterEqual(row["feed_age_seconds"],0)
+
+    def test_v3_feed_clock_skew_beyond_limit_is_rejected(self):
+        import tempfile
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_tick({"instrument_key":"NSE_EQ|TEST",
+                "received_at":"2026-12-03T04:00:00+00:00",
+                "current_ts":"2026-12-03T04:00:09+00:00","ltp":100})
+            now=datetime(2026,12,3,9,30,3,tzinfo=IST)
+            row,reason=_fresh_feed_quote(store,"NSE_EQ|TEST",now,5,5)
+            self.assertIsNone(row)
+            self.assertIn("source clock",reason.lower())
+
+    def test_scanner_candle_loader_uses_intraday_v3_for_current_day(self):
+        import pandas as pd
+        from datetime import timedelta
+
+        class FakeCandleApi:
+            def __init__(self):
+                self.historical_calls=[]
+                self.intraday_calls=[]
+            def candles_range(self,key,start,end,interval=5):
+                self.historical_calls.append((start,end,interval))
+                if interval==5:
+                    ts=pd.date_range("2026-12-02 09:15",periods=60,freq="5min",tz=IST)
+                else:
+                    ts=pd.date_range("2026-12-01 09:15",periods=55,freq="15min",tz=IST)
+                return [[x.isoformat(),100,101,99,100.5,1000,0] for x in ts]
+            def intraday_candles(self,key,interval=5):
+                self.intraday_calls.append(interval)
+                freq=f"{interval}min"
+                ts=pd.date_range("2026-12-03 09:15",periods=4,freq=freq,tz=IST)
+                return [[x.isoformat(),100,101,99,100.5,500,0] for x in ts]
+            def get(self,path):
+                days=pd.bdate_range(end="2026-12-02",periods=60)
+                candles=[[x.tz_localize(IST).isoformat(),100,101,99,100.5,10000,0] for x in days]
+                return {"data":{"candles":candles}}
+
+        api=FakeCandleApi()
+        now=datetime(2026,12,3,9,31,tzinfo=IST)
+        b5,b15,daily,today5,diag=_load_completed_session_candles(api,"NSE_EQ|TEST",now)
+        self.assertEqual(api.intraday_calls,[5,15])
+        self.assertTrue(all(call[1]==now.date()-timedelta(days=1) for call in api.historical_calls))
+        self.assertEqual(len(today5),3)  # 09:30–09:35 is not complete at 09:31.
+        self.assertGreaterEqual(len(b5),60)
+        self.assertGreaterEqual(len(b15),55)
+        self.assertEqual(len(daily),60)
+        self.assertLess(pd.to_datetime(daily.ts.iloc[-1],utc=True).tz_convert(IST).date(),now.date())
+        self.assertEqual(diag["today_completed_5m_rows"],3)
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
