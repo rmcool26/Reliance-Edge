@@ -1,5 +1,5 @@
 from __future__ import annotations
-import sys, unittest, tempfile
+import sys, unittest, tempfile, sqlite3
 from pathlib import Path
 import pandas as pd
 ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT))
@@ -133,6 +133,26 @@ class OptionReplayTests(unittest.TestCase):
             vwap_momentum=-1, relative_volume=1, market_sector=-1, news_score=0.8, news_verified=True)
         self.assertGreater(bull.score, bear.score)
         self.assertFalse(bear.entry_allowed)
+
+    def test_legacy_option_rows_get_bid_ask_quality_backfilled(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"legacy.db"
+            con=sqlite3.connect(path)
+            con.execute("""CREATE TABLE forward_option_quotes(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,observed_at TEXT NOT NULL,symbol TEXT NOT NULL,
+                instrument_key TEXT NOT NULL,trading_symbol TEXT,expiry TEXT,strike REAL,option_type TEXT,
+                bid REAL,ask REAL,bid_qty REAL,ask_qty REAL,ltp REAL,volume REAL,oi REAL,delta REAL,
+                gamma REAL,theta REAL,vega REAL,iv REAL,underlying_price REAL,source TEXT,payload TEXT)""")
+            con.execute("INSERT INTO forward_option_quotes(observed_at,symbol,instrument_key,bid,ask) VALUES(?,?,?,?,?)",
+                ("2026-12-03T07:37:58+05:30","RELIANCE","NSE_FO|GOOD",20.0,20.2))
+            con.execute("INSERT INTO forward_option_quotes(observed_at,symbol,instrument_key,bid,ask) VALUES(?,?,?,?,?)",
+                ("2026-12-03T07:37:58+05:30","DIVISLAB","NSE_FO|BAD",0.0,20.2))
+            con.commit(); con.close()
+            ResearchStore(str(path))
+            with sqlite3.connect(path) as check:
+                rows=check.execute("SELECT bid_ask_status,session_status FROM forward_option_quotes ORDER BY id").fetchall()
+            self.assertEqual(rows[0],("TWO_SIDED_VALID","PREMARKET_LEGACY"))
+            self.assertEqual(rows[1],("MISSING_OR_ZERO_BID","PREMARKET_LEGACY"))
 
     def test_research_option_archive_persists_bid_ask_greeks(self):
         with tempfile.TemporaryDirectory() as d:
