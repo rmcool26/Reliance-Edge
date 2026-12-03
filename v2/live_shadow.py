@@ -306,6 +306,8 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         release_cfg = cfg.get("release", {})
         max_premium = float(risk_cfg.get("max_premium_per_trade_inr") or paper.get("max_premium_per_trade_inr") or 0)
         max_daily_loss = float(risk_cfg.get("max_daily_loss_inr") or paper.get("max_daily_loss_inr") or 0)
+        result["max_premium_budget_inr"] = max_premium
+        result["daily_loss_budget_inr"] = max_daily_loss
         research_approved = bool(release_cfg.get("research_approved", False))
         paper_signal_enabled = bool(release_cfg.get("paper_entry_enabled", False))
         option_ok = bool(option and max_premium > 0 and option["premium_per_lot_inr"] <= max_premium)
