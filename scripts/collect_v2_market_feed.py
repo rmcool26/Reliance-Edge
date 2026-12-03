@@ -147,6 +147,7 @@ def main():
     configuration.access_token=settings["token"]
     api_client=upstox_client.ApiClient(configuration)
     streamer=upstox_client.MarketDataStreamerV3(api_client,keys,"full")
+    subscribed=set(keys)
 
     def on_open(*_):
         log.info("[feed] websocket connected; awaiting market_info and snapshots")
@@ -199,6 +200,20 @@ def main():
                 log.error("[feed] SDK connection thread exited unexpectedly.")
                 store.save_market_feed_event("THREAD_EXITED","Market Data Feed V3 connect thread exited.")
                 break
+            # Re-centre the subscribed option strikes every five minutes as spot moves.
+            if int(time.monotonic()) % 300 == 0:
+                try:
+                    refreshed, refreshed_meta = _discover_keys(api,settings,wing_count=args.wing_count)
+                    additions=sorted(set(refreshed)-subscribed)
+                    if additions:
+                        streamer.subscribe(additions,"full")
+                        subscribed.update(additions)
+                        log.info("[feed] added %s recentered instruments; total subscriptions=%s",
+                                 len(additions),len(subscribed))
+                        store.save_market_feed_event("SUBSCRIPTIONS_UPDATED",
+                            json.dumps({"added":len(additions),"total":len(subscribed),"metadata":refreshed_meta}))
+                except Exception as refresh_error:
+                    log.exception("[feed] strike refresh failed; existing subscriptions retained: %s",refresh_error)
             time.sleep(1)
     except KeyboardInterrupt:
         log.warning("[feed] Ctrl+C — disconnecting")
