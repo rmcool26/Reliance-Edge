@@ -27,7 +27,21 @@ class PatternTests(unittest.TestCase):
     def test_invalid_ohlc_raises(self):
         with self.assertRaises(ValueError): detect_patterns(self.frame([(100,99,98,100.5,1000)]))
 
+    def test_pattern_formation_does_not_span_sessions(self):
+        df=pd.DataFrame({"ts":["2026-01-01T09:25:00+05:30","2026-01-02T09:15:00+05:30","2026-01-02T09:20:00+05:30"],
+            "open":[10,8.5,10.5],"high":[11,11,12],"low":[8,8,10],"close":[9,10.5,11.8],
+            "volume":[1000,1200,1400]})
+        events=[e for e in detect_patterns(df) if e.pattern=="BULLISH_ENGULFING"]
+        self.assertEqual(events,[])
+
+
 class FeatureTests(unittest.TestCase):
+    def test_enrich_rejects_malformed_ohlc(self):
+        bad = pd.DataFrame({"ts":["2024-06-25T03:45:00Z"],"open":[835.6],"high":[843.8],
+            "low":[837.4],"close":[843.8],"volume":[1000]})
+        with self.assertRaisesRegex(ValueError,"Malformed OHLC"):
+            enrich_ohlcv(bad)
+
     def test_enrich_calculates_expected_indicators(self):
         df=pd.DataFrame({"ts":pd.date_range("2026-01-01",periods=80,freq="5min",tz="UTC"),
             "open":range(100,180),"high":range(101,181),"low":range(99,179),"close":range(100,180),"volume":[1000]*80})
@@ -129,7 +143,7 @@ class OptionReplayTests(unittest.TestCase):
                     "option_greeks": {"delta": .5, "gamma": .01, "theta": -.2, "vega": .1, "iv": .25}}}]
             self.assertEqual(store.save_option_quotes("RELIANCE", "2026-12-01T10:00:00+05:30", chain, 1400), 1)
             with store.connect() as con:
-                row = con.execute("SELECT bid,ask,delta,theta,iv FROM forward_option_quotes").fetchone()
-            self.assertEqual(tuple(row), (20.0, 20.2, .5, -.2, .25))
+                row = con.execute("SELECT bid,ask,delta,theta,iv,bid_ask_status,quote_timestamp_basis FROM forward_option_quotes").fetchone()
+            self.assertEqual(tuple(row), (20.0, 20.2, .5, -.2, .25, "TWO_SIDED_VALID", "LOCAL_CAPTURE_ONLY"))
 
 if __name__=="__main__": unittest.main(verbosity=2)
