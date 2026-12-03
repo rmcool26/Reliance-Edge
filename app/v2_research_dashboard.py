@@ -67,6 +67,7 @@ def read_feed_health(db_path:str):
 @st.cache_data(ttl=10)
 def read_archive_summary(db_path:str):
     with sqlite3.connect(db_path,timeout=10) as con:
+        con.row_factory=sqlite3.Row
         summary=con.execute("""
             SELECT COUNT(*) AS rows,
                    SUM(CASE WHEN source='upstox_market_data_feed_v3'
