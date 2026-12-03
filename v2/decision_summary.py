@@ -60,9 +60,13 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
         "Net profit change": (income.get("net_profit") or {}).get("change_pct","—"),
         "P/E company / sector": f"{ratios.get('P/E',{}).get('company_value','—')} / {ratios.get('P/E',{}).get('sector_value','—')}",
         "ROE company / sector": f"{ratios.get('ROE',{}).get('company_value','—')} / {ratios.get('ROE',{}).get('sector_value','—')}",
-        "News / source": news.get("title") or news.get("reason") or "No approved catalyst",
+        "News / source": news.get("title") or news.get("reason") or "No recent headline",
         "News publisher / time": f"{news.get('source','—')} / {news.get('published_at','—')}",
-        "News status": "DOMAIN ONLY — not fact-verified" if news.get("source_domain_approved") else "NOT VERIFIED",
+        "News event": news.get("event_class","UNCLASSIFIED"),
+        "News direction / score": f"{news.get('direction','—')} / {news.get('score','—')}",
+        "News status": ("PRIMARY SOURCE · RULE CLASSIFIED · NOT FACT-CHECKED" if news.get("primary_source_classified")
+            else "PRIMARY SOURCE · UNCLASSIFIED" if news.get("source_domain_approved")
+            else "EXTERNAL PUBLISHER · MANUAL REVIEW"),
         "NIFTY / VIX": f"{market.get('nifty','—')} / {market.get('vix','—')}",
         "Market status": market.get("reason", "Unavailable"),
         "Option contract": contract,
