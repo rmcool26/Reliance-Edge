@@ -96,7 +96,7 @@ def _market_segment_status(store,now):
             return None,"V3 reconnect occurred after the last market_info event; waiting for a fresh market status."
         if latest_at and latest_at < market_at:
             return None,"V3 feed lifecycle timestamps are inconsistent."
-        payload=json.loads(market.get("detail") or "{}")
+        payload=json.loads(market["detail"] or "{}")
         statuses=(payload.get("marketInfo") or {}).get("segmentStatus") or {}
         status=statuses.get("NSE_FO")
         if not status: return None,"NSE_FO segment status missing from feed."
