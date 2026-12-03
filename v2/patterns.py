@@ -82,6 +82,14 @@ def _evening_star(a,b,c):
     return float(a.close)>float(a.open) and sa["body_ratio"]>=.45 and sb["body_ratio"]<=.30 and float(c.close)<float(c.open) and sc["body_ratio"]>=.40 and float(c.close)<(float(a.open)+float(a.close))/2
 
 
+def _same_session(*rows) -> bool:
+    try:
+        dates=[pd.to_datetime(row.ts,utc=True).tz_convert("Asia/Kolkata").date() for row in rows]
+        return len(set(dates))==1
+    except Exception:
+        return True
+
+
 def detect_patterns(df: pd.DataFrame) -> list[PatternEvent]:
     """Detect on completed bars; the immediately following completed bar confirms or expires."""
     x = _valid_ohlcv(df)
@@ -114,19 +122,21 @@ def detect_patterns(df: pd.DataFrame) -> list[PatternEvent]:
     for i in range(len(x)):
         if i>=1:
             a,b=x.iloc[i-1],x.iloc[i]
-            if _bullish_engulfing(a,b): add("BULLISH_ENGULFING","BULLISH",i)
-            if _bearish_engulfing(a,b): add("BEARISH_ENGULFING","BEARISH",i)
+            if _same_session(a,b):
+                if _bullish_engulfing(a,b): add("BULLISH_ENGULFING","BULLISH",i)
+                if _bearish_engulfing(a,b): add("BEARISH_ENGULFING","BEARISH",i)
         if _hammer(x.iloc[i]): add("HAMMER","BULLISH",i)
         if _shooting_star(x.iloc[i]): add("SHOOTING_STAR","BEARISH",i)
         if i>=2:
             a,b,c=x.iloc[i-2],x.iloc[i-1],x.iloc[i]
-            if _morning_star(a,b,c): add("MORNING_STAR","BULLISH",i)
-            if _evening_star(a,b,c): add("EVENING_STAR","BEARISH",i)
+            if _same_session(a,b,c):
+                if _morning_star(a,b,c): add("MORNING_STAR","BULLISH",i)
+                if _evening_star(a,b,c): add("EVENING_STAR","BEARISH",i)
         shape=_shape(x.iloc[i])
         if shape["body_ratio"]<=.10: add("DOJI_CONTEXT","CONTEXT",i)
         if i>=1:
             p=x.iloc[i-1]
-            if float(x.iloc[i].high)<float(p.high) and float(x.iloc[i].low)>float(p.low):
+            if _same_session(p,x.iloc[i]) and float(x.iloc[i].high)<float(p.high) and float(x.iloc[i].low)>float(p.low):
                 add("INSIDE_BAR_CONTEXT","CONTEXT",i)
     return events
 
