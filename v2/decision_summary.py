@@ -9,6 +9,9 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
     news = item.get("news") or {}
     market = item.get("market_context") or {}
     underlying = item.get("underlying") or {}
+    fundamentals = item.get("fundamentals") or {}
+    income = fundamentals.get("income_statement") or {}
+    ratios = {str(x.get("name")):x for x in (fundamentals.get("key_ratios") or []) if isinstance(x,dict)}
     gates = item.get("gates") or {}
     direction = item.get("directional_bias") or "NO CLEAR BIAS"
     has_confirmed = bool(pattern and pattern.get("status") == "CONFIRMED" and direction in ("BULLISH", "BEARISH"))
@@ -50,6 +53,13 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
         "Pattern bar": pattern.get("pattern_time", "—"),
         "Confirmed at": pattern.get("confirmation_at", "—"),
         "15m / Daily": f"{item.get('trend15_label','—')} / {item.get('daily_trend_label','—')}",
+        "Fundamental status": fundamentals.get("status","UNAVAILABLE"),
+        "Fundamental bias": fundamentals.get("bias","INSUFFICIENT_DATA"),
+        "Revenue change": (income.get("revenue") or {}).get("change_pct","—"),
+        "Operating profit change": (income.get("operating_profit") or {}).get("change_pct","—"),
+        "Net profit change": (income.get("net_profit") or {}).get("change_pct","—"),
+        "P/E company / sector": f"{ratios.get('P/E',{}).get('company_value','—')} / {ratios.get('P/E',{}).get('sector_value','—')}",
+        "ROE company / sector": f"{ratios.get('ROE',{}).get('company_value','—')} / {ratios.get('ROE',{}).get('sector_value','—')}",
         "News / source": news.get("title") or news.get("reason") or "No approved catalyst",
         "News publisher / time": f"{news.get('source','—')} / {news.get('published_at','—')}",
         "News status": "DOMAIN ONLY — not fact-verified" if news.get("source_domain_approved") else "NOT VERIFIED",
