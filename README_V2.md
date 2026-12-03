@@ -23,7 +23,7 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Research-only data preparation (`scripts/prepare_research_history_v2.py`) preserves raw files and excludes whole affected intraday sessions in prepared copies.
 - Chronological train/validation/locked-test underlying proxy runner (`scripts/walk_forward_v2.py`).
 - Option-premium stop/target replay grid (`scripts/backtest_option_premiums_v2.py`) using only V3 regular-session timestamps, ask entries, bid exits and unresolved missing quotes.
-- Dashboard panels for feed health, walk-forward results and option-premium grid.
+- Dashboard panels for feed health, per-instrument stream coverage, walk-forward results and option-premium grid. The monitor automatically refreshes every 10 seconds using the same Streamlit fragment mechanism as V1; no manual refresh button is required.
 - Cached Upstox quarterly income statement and key ratios displayed as non-intraday fundamental context.
 - Conservative primary-source headline event classifier; external publisher headlines remain manual-review only and news is never labelled fact-verified.
 - Unit tests cover patterns, session confirmation, indicator alignment, market calendar, market-feed parsing, quote freshness, V3-to-option-archive mapping, fundamental cache, headline classification, replay and release gates.
@@ -40,7 +40,7 @@ See [V2 decision desk specification](docs/V2_DECISION_DASHBOARD_SPEC.md) and [Up
 
 Run `scripts\start_v2_dashboard.bat` from the V2 project folder. It opens a local read-only V2 decision desk at `http://127.0.0.1:8502` showing the five-stock overview, V3 feed health, option archive, quote quality, prepared-history manifest, walk-forward proxy results, option-premium exit grid and collector log. It is not hosted publicly and does not generate BUY CE/BUY PE signals.
 
-The existing `https://multitrade.streamlit.app` remains the V1 dashboard and does not read this local V2 database.
+The existing `https://multitrade.streamlit.app` remains the V1 dashboard and does not read this local V2 database. V2 auto-refreshes its local monitor every 10 seconds, including the feed-health and latest-log panels.
 
 Underlying A/B/C/D walk-forward results remain directional proxies, not option P&L. The option-premium replay is separate and only starts producing evidence after V3 regular-session option ticks and shadow candidate signals have accumulated. It applies ask-side entries and bid-side exits; its user-supplied bps friction is not a complete statutory charge calculator. This branch does not connect to the V1 production engine, does not change production settings and contains no broker order methods.
 
@@ -102,4 +102,4 @@ Run premium exit grid only after regular-session V3 history and shadow alerts ha
 .\.venv\Scripts\python.exe scripts\backtest_option_premiums_v2.py --cost-bps-per-side 5
 ```
 
-The premium grid is research only. Before approval it still needs a complete statutory charge model, sufficient independent trade samples, out-of-sample rule selection and 60–90 prospective sessions. Historical news-event ingestion and TMPV corporate-action reconciliation also remain release blockers. Risk budgets remain zero; no BUY CE/BUY PE execution instruction or paper entry is enabled.
+The premium grid is research only. The dashboard's walk-forward and option-grid sections remain empty until their scripts have been run on the local prepared data and live quote history. Before approval it still needs a complete statutory charge model, sufficient independent trade samples, out-of-sample rule selection and 60–90 prospective sessions. Historical verified-news ingestion and TMPV corporate-action reconciliation also remain release blockers. Risk budgets remain zero; no BUY CE/BUY PE execution instruction or paper entry is enabled.
