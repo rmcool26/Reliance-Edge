@@ -12,7 +12,9 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
     gates = item.get("gates") or {}
     direction = item.get("directional_bias") or "NO CLEAR BIAS"
     has_confirmed = bool(pattern and pattern.get("status") == "CONFIRMED" and direction in ("BULLISH", "BEARISH"))
-    if item.get("paper_entry_eligible") and item.get("research_release_status") == "APPROVED":
+    if item.get("scan_status") == "NOT_SCANNED":
+        state = "NO CURRENT SCAN"
+    elif item.get("paper_entry_eligible") and item.get("research_release_status") == "APPROVED":
         state = "PAPER PLAN READY"
     elif has_confirmed:
         state = "SETUP WATCH — NOT APPROVED"
@@ -78,4 +80,18 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
 
 def build_overview(items: list[dict[str, Any]]):
     import pandas as pd
-    return pd.DataFrame([build_overview_row(item) for item in items])
+    universe = ("RELIANCE", "HDFCBANK", "TMPV", "INFY", "DIVISLAB")
+    by_symbol = {str(item.get("symbol", "")).upper(): item for item in items}
+    rows = []
+    for symbol in universe:
+        item = by_symbol.get(symbol)
+        if item is None:
+            item = {
+                "symbol": symbol,
+                "directional_bias": "NO CLEAR BIAS",
+                "scan_status": "NOT_SCANNED",
+                "reasons": ["No V2 scan report for this stock in the current session."],
+                "paper_entry_eligible": False,
+            }
+        rows.append(build_overview_row(item))
+    return pd.DataFrame(rows)
