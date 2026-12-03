@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$Names = @("RelianceEdgeV2-OptionCollector","RelianceEdgeV2-DailyArchiveBackup")
+$Names = @("RelianceEdgeV2-OptionCollector","RelianceEdgeV2-DailyArchiveBackup","RelianceEdgeV2-ShadowScanner")
 foreach ($Name in $Names) {
     $Task = Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue
     if ($Task) {
