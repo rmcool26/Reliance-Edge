@@ -16,7 +16,7 @@ jobs:
           python-version: "3.12"
           cache: "pip"
       - name: Install dependencies
-        run: python -m pip install --upgrade pip && pip install pandas pyyaml
+        run: python -m pip install --upgrade pip && pip install pandas pyyaml requests python-dotenv
       - name: Compile V2 research code
         run: python -m compileall -q v2 scripts tests
       - name: Run V2 research tests
