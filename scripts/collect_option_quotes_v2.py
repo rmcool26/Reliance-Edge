@@ -148,7 +148,7 @@ def main():
                     for row in chain:
                         row.setdefault("expiry",expiry)
                     state_now,_=session_state(capture_at,holidays)
-                    session_label="DIAGNOSTIC_OVERRIDE" if args.no_market_hours else ("REGULAR_SESSION" if state_now=="OPEN" else "OUTSIDE_SESSION_DIAGNOSTIC")
+                    session_label="DIAGNOSTIC_OVERRIDE" if args.no_market_hours else ("REST_REGULAR_SESSION" if state_now=="OPEN" else "OUTSIDE_SESSION_DIAGNOSTIC")
                     saved=store.save_option_quotes(symbol,capture_at.isoformat(timespec="milliseconds"),
                         chain,spot,underlying_ltt,session_label)
                     captured+=saved
