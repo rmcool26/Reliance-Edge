@@ -27,7 +27,7 @@ Register-ScheduledTask -TaskName "RelianceEdgeV2-DailyArchiveBackup" -Action $Ba
 
 $ShadowAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --interval 60' -f $Shadow) -WorkingDirectory $Root
 $ShadowTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "9:30AM"
-Register-ScheduledTask -TaskName "RelianceEdgeV2-ShadowScanner" -Action $ShadowAction -Trigger $ShadowTrigger -Settings $Settings -Principal $Principal -Description "Run V2 five-stock intraday shadow analysis; research status only, no broker orders." -Force | Out-Null
+Register-ScheduledTask -TaskName "RelianceEdgeV2-ShadowScanner" -Action $ShadowAction -Trigger $ShadowTrigger -Settings $Settings -Principal $Principal -Description "Run V2 five-stock live-signal analysis every 30 seconds; paper only, no broker orders." -Force | Out-Null
 
 $LiveFeedAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}"' -f $LiveFeed) -WorkingDirectory $Root
 $LiveFeedTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "9:05AM"
