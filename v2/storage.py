@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS forward_option_quotes(
 );
 CREATE INDEX IF NOT EXISTS idx_v2_option_symbol_time ON forward_option_quotes(symbol,observed_at);
 CREATE INDEX IF NOT EXISTS idx_v2_option_instrument_time ON forward_option_quotes(instrument_key,observed_at);
+CREATE TABLE IF NOT EXISTS feed_instruments(
+ instrument_key TEXT PRIMARY KEY,
+ symbol TEXT NOT NULL,
+ instrument_role TEXT NOT NULL,
+ trading_symbol TEXT,
+ expiry TEXT,
+ strike REAL,
+ option_type TEXT,
+ lot_size INTEGER,
+ updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS live_market_feed_ticks(
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  instrument_key TEXT NOT NULL,
@@ -173,6 +184,28 @@ class ResearchStore:
                     underlying_last_trade_time,bid_ask_status,session_status,quote_timestamp_basis
                 ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",rows)
         return len(rows)
+
+    def register_feed_instruments(self, instruments: list[dict]) -> None:
+        if not instruments:
+            return
+        now=datetime.now(timezone.utc).isoformat()
+        rows=[(x["instrument_key"],x["symbol"],x["instrument_role"],x.get("trading_symbol"),
+               x.get("expiry"),x.get("strike"),x.get("option_type"),x.get("lot_size"),now)
+              for x in instruments]
+        with self.connect() as con:
+            con.executemany("""INSERT INTO feed_instruments(
+                instrument_key,symbol,instrument_role,trading_symbol,expiry,strike,option_type,lot_size,updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(instrument_key) DO UPDATE SET
+                symbol=excluded.symbol,instrument_role=excluded.instrument_role,
+                trading_symbol=excluded.trading_symbol,expiry=excluded.expiry,strike=excluded.strike,
+                option_type=excluded.option_type,lot_size=excluded.lot_size,updated_at=excluded.updated_at
+            """,rows)
+
+    def feed_instrument_map(self) -> dict[str,dict]:
+        with self.connect() as con:
+            rows=con.execute("SELECT * FROM feed_instruments").fetchall()
+            return {r["instrument_key"]:dict(r) for r in rows}
 
     def save_market_feed_tick(self, tick: dict) -> None:
         with self.connect() as con:
