@@ -139,7 +139,7 @@ else:
 
 st.subheader("Quote-quality and session classification")
 st.dataframe(quality,width="stretch",hide_index=True)
-st.caption("TWO_SIDED_VALID means positive, non-crossed bid and ask only. It does not certify quote freshness, available execution size, or that an order could fill. observed_at is the local collector capture time, not an exchange-provided per-contract timestamp.")
+st.caption("TWO_SIDED_VALID means positive, non-crossed bid and ask only. REST_REGULAR_SESSION is a local REST capture, not an exchange-timestamped quote. V3 rows are marked UPSTOX_V3_CURRENTTS and REGULAR_SESSION; only these V3 rows feed the option-premium replay. Quote quality does not guarantee a fill.")
 if first or last:
     st.caption(f"Archive range: {first} → {last}")
 
@@ -173,6 +173,31 @@ with right:
             st.warning(f"Could not read history validation report: {exc}")
     else:
         st.warning("Run scripts\\validate_history_v2.py to create the validation report.")
+
+
+st.subheader("Historical walk-forward research")
+walk_path=ROOT/"data"/"v2"/"research"/"walk_forward_v2_summary.csv"
+if walk_path.exists():
+    try:
+        walk=pd.read_csv(walk_path)
+        st.dataframe(walk,width="stretch",hide_index=True)
+        st.caption("Underlying-direction proxy only. Train, validation and locked-test rows are reported separately; they are not option-premium P&L or proof of profitability.")
+    except Exception as exc:
+        st.warning(f"Could not read walk-forward results: {exc}")
+else:
+    st.info("No walk-forward report yet. Run scripts\\walk_forward_v2.py after confirming prepared datasets.")
+
+st.subheader("Observed option-premium exit grid")
+grid_path=ROOT/"data"/"v2"/"research"/"option_premium_exit_grid_summary.csv"
+if grid_path.exists():
+    try:
+        grid=pd.read_csv(grid_path)
+        st.dataframe(grid,width="stretch",hide_index=True)
+        st.caption("This grid uses only timestamped V3 regular-session option quotes, ask-side entries and bid-side exits. It remains research-only; cost bps are user-supplied estimates.")
+    except Exception as exc:
+        st.warning(f"Could not read option premium exit grid: {exc}")
+else:
+    st.info("No option-premium grid yet. It will remain empty until shadow alerts and regular-session V3 option ticks have accumulated.")
 
 st.subheader("V2 intraday shadow decisions")
 signal_path=ROOT/"data"/"v2"/"research"/"live_signals_latest.json"
