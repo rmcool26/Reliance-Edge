@@ -78,3 +78,11 @@ Models C/D need matching 15m and daily files. Model D also needs a timestamped n
 - Detailed news, fundamentals, contract Greeks, risk fields and per-stock failed gates are inside the stock-by-stock expander; archive/backtest/log content is inside a collapsed Research & data health expander.
 - The live-signal engine uses 15m completed trend/pattern as analysis and a direction-matched confirmed 5m next-bar pattern as the entry trigger. It polls every 30 seconds.
 - Live broker execution is not enabled. Paper entry remains disabled until verified catalyst, historical OOS, option-premium exit, rupee risk and paper-ledger gates are satisfied.
+
+
+## Latest data-pipeline correction
+- The scanner now uses Upstox V3 Historical Candle Data for completed history through the previous trading day and Upstox V3 Intraday Candle Data for the current session. The intraday endpoint is required because the historical endpoint is not the intended current-session candle source.
+- The scanner merges, sorts and removes duplicate timestamps, then excludes incomplete 5m/15m candles. Daily context is drawn only from previous completed daily candles.
+- If a timeframe is short, the per-symbol report now includes actual row counts and the number of current-session completed 5m candles.
+- Quote freshness is based on local receipt time plus a bounded (5-second) source-clock skew check. The dashboard displays receipt age and source clock skew separately; material skew fails closed.
+- GitHub Actions verified the new logic and dashboard compile with 59 automated tests. Live Upstox endpoint responses still require confirmation on the user's Windows PC.
