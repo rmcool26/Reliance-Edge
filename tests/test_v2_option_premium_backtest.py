@@ -66,5 +66,16 @@ class OptionPremiumGridTests(unittest.TestCase):
         self.assertEqual(result["status"],"RESEARCH_ONLY_NOT_APPROVED")
 
 
+
+    def test_stale_last_bid_is_not_used_for_time_exit(self):
+        q=self.quotes().copy()
+        q.loc[1,"bid"]=21.0
+        q.loc[1,"ask"]=21.2
+        trade=_simulate(self.candidate(),q,.15,.40,60,
+            __import__("datetime").time(15,20),5.0)
+        self.assertEqual(trade["status"],"UNRESOLVED")
+        self.assertIn("stale",trade["reason"].lower())
+        self.assertIsNone(trade.get("net_pnl_inr"))
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
