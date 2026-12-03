@@ -27,8 +27,12 @@ def session_state(now: datetime, holidays: dict[str, str] | None = None) -> tupl
     day = local.date().isoformat()
     if local.weekday() >= 5:
         return "CLOSED", "Weekend"
-    if holidays and day in holidays:
-        return "CLOSED", holidays[day]
+    if holidays:
+        covered_years={key[:4] for key in holidays}
+        if local.strftime("%Y") not in covered_years:
+            return "CLOSED", f"No NSE holiday calendar loaded for {local.year}; update the calendar before collecting."
+        if day in holidays:
+            return "CLOSED", holidays[day]
     if local.time().replace(tzinfo=None) < SESSION_OPEN:
         return "WAIT", "Before NSE stock-derivatives regular session (09:15 IST)"
     if local.time().replace(tzinfo=None) >= SESSION_CLOSE:
