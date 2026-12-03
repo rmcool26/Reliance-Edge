@@ -19,9 +19,10 @@
 - Session-aware REST option discovery archive, clearly labelled REST capture rather than exchange-timestamped evidence.
 - Upstox Market Data Feed V3 full-mode collector for five stocks, NIFTY, India VIX and nearby CE/PE contracts. It records feed event timestamp, LTT, best bid/ask and quantities, volume, OI and Greeks; strike subscriptions are re-centred every five minutes.
 - V3 instrument metadata maps option ticks to underlying, expiry, strike, option type and lot size. V3 option ticks populate the premium replay table with `UPSTOX_V3_CURRENTTS` provenance.
-- Option premium stop/target grid backtester uses ask-side entries, bid-side exits, one-lot depth validation and unresolved missing exits.
+- Option premium stop/target grid backtester uses ask-side entries, bid-side exits, one-lot depth validation and unresolved missing or stale exits.
 - Four Windows tasks: REST collector, V3 feed, shadow scanner and daily backup.
-- Local V2 dashboard at `127.0.0.1:8502`: five-stock decision table, feed-health panel, archive quality, walk-forward summary, premium grid and failed-gate explanations.
+- Local V2 dashboard at `127.0.0.1:8502`: five-stock decision table, feed-health panel with per-instrument ages, archive provenance, walk-forward summary, premium grid and failed-gate explanations. It auto-refreshes every 10 seconds like V1.
+- Technical context (5m VWAP/EMA/relative volume, 15m trend and prior completed daily trend) is computed for all five stocks even when there is no fresh pattern; no-pattern rows remain NO TRADE.
 
 ## Still required before paper or live release
 
