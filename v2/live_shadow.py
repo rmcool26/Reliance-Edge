@@ -10,6 +10,7 @@ import pandas as pd
 
 from app.upstox import UpstoxClient
 from v2.features import enrich_ohlcv
+from v2.fundamentals import load_fundamentals
 from v2.market_calendar import IST, load_holidays, session_state
 from v2.patterns import detect_patterns
 from v2.research_strategy import model_signal
@@ -223,6 +224,9 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         if not equity:
             result["reasons"].append("Exact NSE_EQ instrument mapping unavailable."); return result
         key=equity["instrument_key"]; api._v2_symbol_keys[symbol]=key
+        result["fundamentals"]=load_fundamentals(
+            api,symbol,equity.get("isin"),now,ROOT/"data"/"v2"/"research"/"fundamentals_cache.json"
+        )
         max_spot_age=float(cfg.get("v2_option_filters",{}).get("maximum_underlying_feed_age_seconds",5))
         stock_quote,feed_reason=_fresh_feed_quote(store,key,now,max_spot_age)
         if not stock_quote:
