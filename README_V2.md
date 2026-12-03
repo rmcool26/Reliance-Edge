@@ -1,6 +1,6 @@
 # RELIANCE Edge V2 Research
 
-This branch is the isolated V2 live-signal release. Production V1 remains on branch `live` and is not imported or modified. V2 reads live Upstox V3 data and generates five-stock trade-detection reports; broker orders remain disabled and execution remains paper-only.
+This branch is the isolated V2 live-signal release. Production V1 remains on branch `live` and is not imported or modified. V2 reads live Upstox V3 data and generates five-stock trade-detection reports every 30 seconds; broker orders remain disabled and execution remains paper-only.
 
 Frozen choices: five-stock universe; intraday long options; 15-minute analysis (EMA trend, confirmed pattern and daily context); 5-minute trade-entry trigger with next completed 5-minute candle confirmation; verified-news hybrid; historical underlying research plus prospective options quote archive; paper only; no overnight positions.
 
