@@ -11,7 +11,7 @@
 | 6 | Staging dashboard | Pattern scanner, backtest lab, options and risk analytics |
 
 ## This branch's initial delivery
-Implemented foundations: pattern detector, next-bar status, feature calculations, strict completed 15m/daily as-of alignment, A/B/C/D underlying proxy backtest, research SQLite schema, historical Upstox downloader, history-validation report, CLI backtest runner, forward Upstox option-chain quote collector, option quote archive/replay and automated tests.
+Implemented foundations: pattern detector, next-bar status, feature calculations, strict completed 15m/daily as-of alignment, A/B/C/D underlying proxy backtest, research SQLite schema, historical Upstox downloader, history-validation report, session-aware option quote collector, forward quote quality fields, daily compressed CSV/SQLite backup, Windows Task Scheduler installer, malformed-session research preparation, CLI backtest runner, option quote replay and automated tests.
 
 Not yet complete: historical verified-news event ingestion, automated walk-forward orchestration, full market/sector historical pipeline, live V2 engine integration, continuous option quote collector, full option-paper replay/report, risk-model comparison, staging dashboard and 60–90 session paper operation.
 
