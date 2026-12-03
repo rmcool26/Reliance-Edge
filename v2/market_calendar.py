@@ -13,12 +13,14 @@ def load_holidays(path: str | Path) -> dict[str, str]:
     holidays: dict[str, str] = {}
     p = Path(path)
     if not p.exists():
-        return holidays
+        raise FileNotFoundError(f"NSE holiday calendar is missing: {p}")
     with p.open("r", encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
             day = (row.get("date") or "").strip()
             if day:
                 holidays[day] = (row.get("description") or "NSE holiday").strip()
+    if not holidays:
+        raise ValueError(f"NSE holiday calendar is empty or has no valid dates: {p}")
     return holidays
 
 

@@ -1,0 +1,132 @@
+from __future__ import annotations
+import json, sqlite3, sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import streamlit as st
+
+ROOT=Path(__file__).resolve().parents[1]
+DB=ROOT/"data"/"v2"/"research.db"
+IST=ZoneInfo("Asia/Kolkata")
+
+st.set_page_config(page_title="RELIANCE Edge V2 Research Monitor",page_icon="🧪",layout="wide")
+st.title("RELIANCE Edge V2 — Research Monitor")
+st.caption("Local, read-only monitoring of V2 option archives and historical research data. No trading signals, no broker orders.")
+st.info("This is a V2 research monitor, not the V1 multi-stock trading dashboard. It reads the local SQLite database on this PC.")
+
+now=datetime.now(IST)
+st.caption(f"Local time: {now:%d %b %Y, %H:%M:%S} IST · Database: {DB}")
+if st.button("Refresh monitor now"):
+    st.cache_data.clear()
+    st.rerun()
+
+if not DB.exists():
+    st.error("V2 research database not found. Start the V2 option collector once to initialize it.")
+    st.stop()
+
+@st.cache_data(ttl=10)
+def read_archive(db_path:str):
+    with sqlite3.connect(db_path,timeout=10) as con:
+        total=pd.read_sql_query("SELECT COUNT(*) AS records, MIN(observed_at) AS first_capture, MAX(observed_at) AS latest_capture FROM forward_option_quotes",con)
+        by_symbol=pd.read_sql_query("""
+            SELECT symbol, COUNT(*) AS records,
+                   COUNT(DISTINCT observed_at) AS snapshots,
+                   COUNT(DISTINCT instrument_key) AS contracts,
+                   SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided_book,
+                   SUM(CASE WHEN bid_ask_status='MISSING_OR_ZERO_BID' THEN 1 ELSE 0 END) AS missing_bid,
+                   SUM(CASE WHEN bid_ask_status='MISSING_OR_ZERO_ASK' THEN 1 ELSE 0 END) AS missing_ask,
+                   SUM(CASE WHEN bid_ask_status='CROSSED_MARKET' THEN 1 ELSE 0 END) AS crossed,
+                   SUM(CASE WHEN session_status='REGULAR_SESSION' THEN 1 ELSE 0 END) AS regular_session_rows,
+                   SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status='DIAGNOSTIC_OVERRIDE' THEN 1 ELSE 0 END) AS legacy_or_diagnostic_rows,
+                   MAX(observed_at) AS latest_capture
+            FROM forward_option_quotes GROUP BY symbol ORDER BY symbol
+        """,con)
+        quality=pd.read_sql_query("""
+            SELECT session_status, bid_ask_status, COUNT(*) AS rows
+            FROM forward_option_quotes GROUP BY session_status,bid_ask_status
+            ORDER BY session_status,bid_ask_status
+        """,con)
+        latest=pd.read_sql_query("""
+            SELECT symbol, instrument_key, trading_symbol, expiry, strike, option_type,
+                   observed_at, underlying_price, underlying_last_trade_time,
+                   bid, ask, bid_qty, ask_qty, ltp, volume, oi, iv, delta, theta,
+                   bid_ask_status, session_status, quote_timestamp_basis
+            FROM forward_option_quotes
+            ORDER BY observed_at DESC LIMIT 100
+        """,con)
+    return total,by_symbol,quality,latest
+
+try:
+    total,by_symbol,quality,latest=read_archive(str(DB))
+except Exception as exc:
+    st.error(f"Unable to read the V2 archive: {type(exc).__name__}: {exc}")
+    st.stop()
+
+records=int(total.iloc[0]["records"] or 0)
+first=total.iloc[0]["first_capture"]
+last=total.iloc[0]["latest_capture"]
+col1,col2,col3,col4=st.columns(4)
+col1.metric("Archived option rows",f"{records:,}")
+col2.metric("Symbols captured",str(by_symbol.symbol.nunique()) if not by_symbol.empty else "0")
+col3.metric("Latest local capture",str(last or "—"))
+col4.metric("Research mode","READ ONLY")
+
+st.subheader("Five-stock archive overview")
+if by_symbol.empty:
+    st.warning("No option-chain snapshots have been archived yet.")
+else:
+    st.dataframe(by_symbol,width="stretch",hide_index=True)
+
+st.subheader("Quote-quality and session classification")
+st.dataframe(quality,width="stretch",hide_index=True)
+st.caption("TWO_SIDED_VALID means positive, non-crossed bid and ask only. It does not certify quote freshness, available execution size, or that an order could fill. observed_at is the local collector capture time, not an exchange-provided per-contract timestamp.")
+if first or last:
+    st.caption(f"Archive range: {first} → {last}")
+
+left,right=st.columns(2)
+with left:
+    st.subheader("Prepared historical datasets")
+    manifest_path=ROOT/"data"/"v2"/"research"/"prepared_history_manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+            prepared=[]
+            for symbol,info in manifest.get("symbols",{}).items():
+                prepared.append({"Symbol":symbol,"Excluded sessions":", ".join(info.get("excluded_ist_sessions",[])) or "None",
+                    "Malformed bars":len(info.get("malformed_bars",[])),
+                    "5m rows":info.get("outputs",{}).get("5m",{}).get("rows_after"),
+                    "15m rows":info.get("outputs",{}).get("15m",{}).get("rows_after"),
+                    "Daily rows":info.get("outputs",{}).get("1d",{}).get("rows_after")})
+            st.dataframe(pd.DataFrame(prepared),width="stretch",hide_index=True)
+        except Exception as exc:
+            st.warning(f"Could not read prepared-history manifest: {exc}")
+    else:
+        st.warning("Prepared-history manifest not generated yet.")
+with right:
+    st.subheader("Historical data validation")
+    validation_path=ROOT/"data"/"v2"/"research"/"history_validation.csv"
+    if validation_path.exists():
+        try:
+            val=pd.read_csv(validation_path)
+            st.dataframe(val,width="stretch",hide_index=True)
+        except Exception as exc:
+            st.warning(f"Could not read history validation report: {exc}")
+    else:
+        st.warning("Run scripts\\validate_history_v2.py to create the validation report.")
+
+st.subheader("Latest observed option quotes")
+st.dataframe(latest,width="stretch",hide_index=True)
+st.download_button("Download latest 100 quote rows (CSV)",latest.to_csv(index=False).encode("utf-8"),
+                   file_name="v2_latest_option_quotes.csv",mime="text/csv")
+
+st.subheader("Latest collector log")
+log_path=ROOT/"logs"/f"v2_option_archive_{now:%Y-%m-%d}.log"
+if log_path.exists():
+    lines=log_path.read_text(encoding="utf-8",errors="replace").splitlines()
+    st.code("\n".join(lines[-40:]) if lines else "No log entries yet.")
+else:
+    st.caption("No collector log for today yet.")
+
+st.caption("Refresh the page to reload the local database. This monitor deliberately contains no BUY CE / BUY PE recommendations.")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse, csv, gzip, hashlib, json, sqlite3
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import sys
 
@@ -37,8 +38,10 @@ def export_and_backup(day:str)->dict:
     for row in con.execute("""SELECT symbol,COUNT(*) AS rows,
         COUNT(DISTINCT observed_at) AS snapshots,
         COUNT(DISTINCT instrument_key) AS contracts,
-        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided,
-        SUM(CASE WHEN bid_ask_status!='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS non_executable
+        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS two_sided_book,
+        SUM(CASE WHEN bid_ask_status!='TWO_SIDED_VALID' THEN 1 ELSE 0 END) AS invalid_or_incomplete_book,
+        SUM(CASE WHEN bid_ask_status='TWO_SIDED_VALID' AND session_status='REGULAR_SESSION' THEN 1 ELSE 0 END) AS regular_session_two_sided,
+        SUM(CASE WHEN session_status LIKE '%LEGACY%' OR session_status='DIAGNOSTIC_OVERRIDE' THEN 1 ELSE 0 END) AS legacy_or_diagnostic
         FROM forward_option_quotes WHERE substr(observed_at,1,10)=? GROUP BY symbol ORDER BY symbol""",(day,)):
         stats[row["symbol"]]=dict(row)
     destination=sqlite3.connect(backup_path)
@@ -58,7 +61,7 @@ def export_and_backup(day:str)->dict:
 
 def main():
     p=argparse.ArgumentParser(description="Export daily V2 option quotes and create a consistent SQLite backup")
-    p.add_argument("--date",default=date.today().isoformat(),help="IST capture date YYYY-MM-DD")
+    p.add_argument("--date",default=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),help="IST capture date YYYY-MM-DD")
     args=p.parse_args()
     result=export_and_backup(args.date)
     print(json.dumps(result,indent=2))
