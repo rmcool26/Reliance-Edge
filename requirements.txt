@@ -5,3 +5,6 @@ pandas>=2.2,<4
 streamlit>=1.41,<2
 feedparser>=6.0,<7
 beautifulsoup4>=4.12,<5
+
+# Official Upstox SDK is used only by the V2 live market-feed collector.
+upstox-python-sdk>=2.31,<3
