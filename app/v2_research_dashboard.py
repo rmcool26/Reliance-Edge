@@ -241,6 +241,7 @@ if signal_path.exists():
                     st.write("Pattern and next-bar confirmation:",item.get("pattern") or "No confirmed pattern")
                     st.write("15-minute trend:",item.get("trend15_label","Unavailable"))
                     st.write("Previous completed daily trend:",item.get("daily_trend_label","Unavailable"))
+                    st.write("Fundamentals (cached context, not an intraday trigger):",item.get("fundamentals") or "Unavailable")
                     st.write("News evidence:",item.get("news") or "Unavailable")
                     st.write("Market context:",item.get("market_context") or signal_report.get("market_context") or "Unavailable")
                     st.write("Selected option contract:",item.get("option") or "No contract passed selection")
