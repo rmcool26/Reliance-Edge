@@ -10,9 +10,9 @@ IST=ZoneInfo("Asia/Kolkata")
 
 
 def main():
-    p=argparse.ArgumentParser(description="V2 fail-closed intraday shadow decision scanner; no broker orders")
+    p=argparse.ArgumentParser(description="V2 live-signal scanner; 15m analysis plus 5m entry confirmation; paper only, no broker orders")
     p.add_argument("--once",action="store_true",help="Run one scan")
-    p.add_argument("--interval",type=int,default=60,help="Loop interval seconds, minimum 30")
+    p.add_argument("--interval",type=int,default=30,help="Loop interval seconds, minimum 30")
     args=p.parse_args()
     if args.interval<30:
         raise SystemExit("Use --interval >= 30 seconds.")
