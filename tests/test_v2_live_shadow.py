@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, run_shadow_scan
+from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, _news_gate_passes, run_shadow_scan
 from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -193,6 +193,16 @@ class LiveShadowTests(unittest.TestCase):
             status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,3,tzinfo=IST))
             self.assertIsNone(status)
             self.assertIn("STOPPED",reason)
+
+
+    def test_phrase_classified_primary_headline_does_not_pass_verified_news_gate(self):
+        candidate={"verified":False,"primary_source_classified":True,"score":0.65}
+        self.assertFalse(_news_gate_passes(candidate,"BULLISH"))
+
+    def test_verified_catalyst_must_match_trade_direction(self):
+        verified={"verified":True,"score":0.65}
+        self.assertTrue(_news_gate_passes(verified,"BULLISH"))
+        self.assertFalse(_news_gate_passes(verified,"BEARISH"))
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
