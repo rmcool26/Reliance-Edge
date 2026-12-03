@@ -206,21 +206,24 @@ def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
     max_age=float(cfg.get("v2_option_filters",{}).get("maximum_live_quote_age_seconds",5))
     candidates=[]
     for row in chain:
-        opt=row.get(preferred_field) or {}; greeks=opt.get("option_greeks") or {}; md=opt.get("market_data") or {}
+        opt=row.get(preferred_field) or {}
         key=opt.get("instrument_key")
         try:
-            strike=float(row.get("strike_price")); rest_delta=float(greeks.get("delta"))
-            rest_vol=int(md.get("volume") or 0); rest_oi=int(md.get("oi") or 0)
-        except (TypeError,ValueError): continue
-        if not key or not dmin<=abs(rest_delta)<=dmax or rest_vol<min_vol or rest_oi<min_oi: continue
+            strike=float(row.get("strike_price"))
+        except (TypeError,ValueError):
+            continue
+        if not key:
+            continue
         lot=next((int(c.get("lot_size")) for c in contracts
                   if c.get("instrument_key")==key and c.get("lot_size")),None)
-        if not lot: continue
-        candidates.append((abs(strike-spot),strike,key,lot,opt,rest_delta,rest_vol,rest_oi))
-    if not candidates: return None,"No contract passed expiry, delta, volume and OI discovery filters."
+        if not lot:
+            continue
+        candidates.append((abs(strike-spot),strike,key,lot,opt))
+    if not candidates:
+        return None,"No contract instrument keys were returned for the selected expiry and option side."
     candidates.sort(key=lambda x:x[0])
     nearest_fallback=None
-    for _,strike,key,lot,opt,rest_delta,rest_vol,rest_oi in candidates:
+    for _,strike,key,lot,opt in candidates:
         if nearest_fallback is None:
             nearest_fallback={"trading_symbol":opt.get("trading_symbol"),"instrument_key":key,
                 "expiry":expiry,"strike":strike,"option_type":"CE" if side=="BULLISH" else "PE",
