@@ -236,7 +236,7 @@ def main():
     finally:
         try: streamer.disconnect()
         except Exception: pass
-
+        store.save_market_feed_event("STOPPED","Market Data Feed V3 collector stopped")
 
 
 if __name__=="__main__":
