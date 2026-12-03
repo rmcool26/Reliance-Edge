@@ -57,3 +57,11 @@ These are research hurdles, not claims of profitability.
 - The underlying last-trade time is stored separately when provided by the underlying quote endpoint.
 - Daily exports are compressed CSV plus a JSON checksum/quality manifest; a consistent SQLite online backup is also written. The local SQLite DB remains the source of truth.
 - Older captures taken before regular hours are preserved and labelled as legacy premarket/after-hours data during schema migration; they are not regular-session executable quote evidence.
+
+
+## Live feed / dashboard status update — 2026-12-03
+- User reports all four V2 scheduled tasks in expected states: OptionCollector Running, LiveMarketFeed Running, ShadowScanner Running and DailyArchiveBackup Ready.
+- User's V3 collector log shows repeated successful batches of feed updates, confirming that the collector is receiving and persisting message batches. This does not yet prove that every required instrument is fresh at every scan.
+- A dashboard-only ValueError came from converting default SQLite tuple rows to dictionaries in the feed-health view. The dashboard has been changed to use sqlite3.Row, and the feed-health panel now exposes per-instrument freshness and the latest V3 log.
+- The V2 monitor now auto-refreshes every 10 seconds using Streamlit fragments, matching the V1 monitor's refresh cadence.
+- Historical walk-forward has not yet been run on the prepared datasets, and the option-premium grid has no output until eligible alerts and V3 option ticks are available. Therefore the research acceptance gates remain open.
