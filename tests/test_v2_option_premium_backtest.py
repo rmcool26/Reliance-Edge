@@ -30,9 +30,9 @@ class OptionPremiumGridTests(unittest.TestCase):
     def quotes(self):
         return pd.DataFrame([
             {"observed_at":"2026-12-03T03:45:02Z","instrument_key":"NSE_FO|TEST",
-             "bid":20.0,"ask":20.2,"bid_qty":1000,"ask_qty":1000},
+             "bid":20.0,"ask":20.2,"bid_qty":1000,"ask_qty":1000,"delta":0.50,"volume":5000,"oi":20000},
             {"observed_at":"2026-12-03T03:50:00Z","instrument_key":"NSE_FO|TEST",
-             "bid":24.5,"ask":24.8,"bid_qty":1000,"ask_qty":1000},
+             "bid":24.5,"ask":24.8,"bid_qty":1000,"ask_qty":1000,"delta":0.52,"volume":6000,"oi":21000},
         ])
 
     def test_option_grid_buys_ask_and_exits_observed_bid(self):
