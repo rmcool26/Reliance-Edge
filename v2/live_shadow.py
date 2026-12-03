@@ -325,9 +325,12 @@ def _identified_findings(item, market):
     p15=item.get("analysis_pattern") or {}
     if p15:
         findings.append(f"15m {p15.get('pattern')} {p15.get('direction')} ({p15.get('status')})")
-    p5=item.get("pattern") or {}
+    p5=item.get("pattern") or item.get("entry_pattern_candidate") or {}
     if p5:
-        findings.append(f"5m {p5.get('pattern')} {p5.get('direction')} confirmed")
+        if p5.get("status")=="CONFIRMED" and p5.get("direction")==item.get("directional_bias"):
+            findings.append(f"5m {p5.get('pattern')} {p5.get('direction')} confirmed")
+        else:
+            findings.append(f"5m {p5.get('pattern')} {p5.get('direction')} {p5.get('status','candidate')} — not aligned/confirmed for entry")
     news=item.get("news") or {}
     if news.get("title"):
         findings.append(f"News {news.get('event_class','UNCLASSIFIED')}: {news.get('title')}")
@@ -346,7 +349,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
     result={"symbol":symbol,"company":name,"decision":"NO TRADE","directional_bias":"NO CLEAR BIAS",
         "candidate":None,"score":None,"pattern":None,"news":None,"option":None,"gates":{},"reasons":[],
         "underlying":None,"trend15_label":"UNAVAILABLE","daily_trend_label":"UNAVAILABLE",
-        "analysis_pattern":None,"pattern":None,"identified_findings":[],
+        "analysis_pattern":None,"pattern":None,"entry_pattern_candidate":None,"identified_findings":[],
         "analysis_timeframe":"15m","entry_timeframe":"5m",
         "entry_trigger":"NOT AVAILABLE","option_stop_loss":"NOT VALIDATED","option_target":"NOT VALIDATED",
         "quantity":"NOT APPROVED","max_loss_inr":"NOT APPROVED","risk_reward":"NOT APPROVED",
@@ -443,6 +446,15 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         news=_news_evidence(api,symbol,now)
         result["news"]=news
 
+        # Keep the newest 5m directional pattern candidate visible for learning, even if it
+        # is pending or points against the 15m bias. Only a confirmed aligned event can trigger.
+        recent_5m_candidates=[
+            e for e in detect_patterns(local5)
+            if e.direction in ("BULLISH","BEARISH") and e.pattern_index>=max(0,len(local5)-4)
+        ]
+        if recent_5m_candidates:
+            result["entry_pattern_candidate"]=_event_payload(recent_5m_candidates[-1],5)
+
         analysis_conflict=bool(
             analysis_event and analysis_direction in ("BULLISH","BEARISH")
             and analysis_event.direction!=analysis_direction
@@ -465,7 +477,8 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
             opposite=[e for e,_ in entry_events if e.direction!=analysis_direction]
             result["gates"].update({"15m_analysis":True,"five_minute_entry":False})
             if opposite:
-                result["reasons"].append("A confirmed 5m pattern conflicts with the 15m analysis direction; no entry trigger.")
+                result["entry_pattern_candidate"]=_event_payload(opposite[-1],5)
+                result["reasons"].append(f"Confirmed 5m {opposite[-1].pattern} {opposite[-1].direction} conflicts with the 15m analysis direction; no entry trigger.")
             else:
                 result["reasons"].append("15m analysis is directional, but no matching 5m next-bar entry pattern is confirmed in the last 10 minutes.")
             result["reasons"].extend([trend15_reason,daily_reason,news.get("reason","")])
@@ -477,6 +490,7 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         result["directional_bias"]=direction
         result["pattern"]=_event_payload(event,5)
         result["pattern"]["confirmation_at"]=confirmed_at.isoformat()
+        result["entry_pattern_candidate"]=result["pattern"]
         result["entry_trigger"]="15m directional analysis + matching 5m pattern confirmed by the next completed 5m close."
         result["signal_expires_at"]=(confirmed_at+timedelta(minutes=10)).isoformat()
         result["reasons"].extend([trend15_reason,daily_reason])
