@@ -262,8 +262,12 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         result["option"] = option
         result["candidate"] = "BUY CE" if direction == "BULLISH" else "BUY PE"
         paper = cfg.get("paper", {})
-        max_premium = float(paper.get("max_premium_per_trade_inr") or 0)
-        max_daily_loss = float(paper.get("max_daily_loss_inr") or 0)
+        risk_cfg = cfg.get("risk", {})
+        release_cfg = cfg.get("release", {})
+        max_premium = float(risk_cfg.get("max_premium_per_trade_inr") or paper.get("max_premium_per_trade_inr") or 0)
+        max_daily_loss = float(risk_cfg.get("max_daily_loss_inr") or paper.get("max_daily_loss_inr") or 0)
+        research_approved = bool(release_cfg.get("research_approved", False))
+        paper_signal_enabled = bool(release_cfg.get("paper_entry_enabled", False))
         option_ok = bool(option and max_premium > 0 and option["premium_per_lot_inr"] <= max_premium)
         risk_ok = bool(paper.get("enabled") and max_premium > 0 and max_daily_loss > 0
                         and int(paper.get("max_open_positions") or 0) >= 1
@@ -278,7 +282,8 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         result["gates"] = {"pattern": True, "trend15": trend_ok, "daily_trend": daily_ok,
             "verified_news": news_ok, "market_context": market_ok, "option_liquidity": bool(option),
             "premium_budget": bool(option and max_premium > 0 and option["premium_per_lot_inr"] <= max_premium),
-            "daily_risk_budget": max_daily_loss > 0, "research_approved": False}
+            "daily_risk_budget": max_daily_loss > 0, "research_approved": research_approved,
+            "paper_entry_switch": paper_signal_enabled}
         decision = model_signal("V2_HYBRID", direction=direction, pattern=event,
             trend15=float(trend15), price_location=float(price_loc), vwap_momentum=float(momentum),
             relative_volume=float(relvol), market_sector=float(market_score),
@@ -292,11 +297,11 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         if not daily_ok: result["reasons"].append("Previous completed daily trend does not align.")
         if not market_ok: result["reasons"].append("NIFTY/VIX market-context gate failed.")
         if not risk_ok: result["reasons"].append("Risk limits are not configured; maximum premium and daily loss must be positive INR amounts.")
-        result["decision"] = "NO TRADE"
-        if direction in ("BULLISH", "BEARISH"):
-            result["decision"] = "WATCH BUY CE" if direction == "BULLISH" else "WATCH BUY PE"
+        result["decision"] = "WATCH CE" if direction == "BULLISH" else "WATCH PE"
+        # V2 has no approved paper-position executor; no paper entry or broker order can be sent.
         result["paper_entry_eligible"] = False
-        result["research_release_status"] = "BLOCKED — V2 historical and options acceptance gates not yet approved"
+        result["paper_signal_enabled"] = paper_signal_enabled
+        result["research_release_status"] = "BLOCKED — V2 historical and option-premium acceptance gates not approved"
         return result
     except Exception as exc:
         result["reasons"].append(f"Analysis failed closed: {type(exc).__name__}: {exc}")
