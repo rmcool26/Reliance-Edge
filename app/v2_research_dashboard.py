@@ -139,7 +139,16 @@ def live_dashboard():
     global_feed_age=_age_seconds(feed_total.get("latest_received"),now)
     coverage=coverage.copy()
     if not coverage.empty:
-        coverage["feed_age_sec"]=coverage["current_ts"].apply(lambda x:_age_seconds(x,now))
+        # Liveness is measured from local receipt time; currentTs skew is shown separately.
+        coverage["received_age_sec"]=coverage["received_at"].apply(lambda x:_age_seconds(x,now))
+        coverage["source_age_sec"]=coverage["current_ts"].apply(lambda x:_age_seconds(x,now))
+        coverage["source_clock_skew_sec"]=coverage.apply(
+            lambda r: ((pd.Timestamp(r["current_ts"])-pd.Timestamp(r["received_at"])).total_seconds()
+                      if pd.notna(r["current_ts"]) and pd.notna(r["received_at"]) else None),axis=1)
+        coverage["feed_age_sec"]=coverage.apply(
+            lambda r: max(0.0,float(r["received_age_sec"]),float(r["source_age_sec"]))
+            if pd.notna(r["received_age_sec"]) and pd.notna(r["source_age_sec"])
+            and float(r["source_age_sec"])>=-5 else None,axis=1)
         coverage["meta_age_sec"]=coverage["updated_at"].apply(lambda x:_age_seconds(x,now))
         core=coverage[coverage["instrument_role"].isin(["INDEX","UNDERLYING"])]
         fresh_core=core[core["feed_age_sec"].notna()&(core["feed_age_sec"]<=5)]
@@ -220,11 +229,11 @@ def live_dashboard():
         a.metric("Option archive rows",f"{int(archive.get('rows') or 0):,}")
         b.metric("V3 regular-session option rows",f"{int(archive.get('v3_regular_rows') or 0):,}")
         c.metric("Latest option capture",str(archive.get("latest") or "—"))
-        st.caption(f"Feed messages: {int(feed_total.get('ticks') or 0):,} · Instruments observed: {int(feed_total.get('instruments') or 0)} · Active option subscriptions (last 12m): {len(active_options)}")
+        st.caption(f"Feed messages: {int(feed_total.get('ticks') or 0):,} · Instruments observed: {int(feed_total.get('instruments') or 0)} · Active option subscriptions (last 12m): {len(active_options)} · Feed age uses local receipt time; source clock skew is shown separately.")
 
         if not core.empty:
             st.markdown("**Required stream coverage**")
-            st.dataframe(core[["symbol","instrument_role","ltp","feed_age_sec","current_ts"]],width="stretch",hide_index=True)
+            st.dataframe(core[["symbol","instrument_role","ltp","feed_age_sec","source_clock_skew_sec","current_ts"]],width="stretch",hide_index=True)
         if not active_options.empty:
             st.markdown("**Active option subscription coverage**")
             active_view=active_options[["symbol","trading_symbol","expiry","strike","option_type","ltp","best_bid","best_ask","feed_age_sec"]]
