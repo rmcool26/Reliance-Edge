@@ -72,18 +72,37 @@ def _fresh_feed_quote(store,instrument_key,now,max_age_seconds):
     return result,"Fresh V3 WebSocket quote."
 
 
-def _market_segment_status(store):
-    event=store.latest_market_feed_event()
-    if not event or event.get("event_type")!="MARKET_INFO":
-        return None,"Waiting for Upstox V3 market_info status message."
+def _market_segment_status(store,now):
+    with store.connect() as con:
+        market=con.execute("""SELECT * FROM market_feed_events
+            WHERE event_type='MARKET_INFO' ORDER BY id DESC LIMIT 1""").fetchone()
+        latest=con.execute("""SELECT * FROM market_feed_events
+            ORDER BY id DESC LIMIT 1""").fetchone()
+        connected=con.execute("""SELECT * FROM market_feed_events
+            WHERE event_type='CONNECTED' ORDER BY id DESC LIMIT 1""").fetchone()
+    if not market:
+        return None,"Waiting for today's Upstox V3 market_info segment-status message."
+    if not latest:
+        return None,"No V3 feed lifecycle event is recorded."
+    if latest["event_type"] in {"ERROR","CLOSED","STOPPED","THREAD_EXITED"}:
+        return None,f"Latest V3 feed event is {latest['event_type']}; feed must reconnect and provide a fresh market_info message."
     try:
-        payload=json.loads(event.get("detail") or "{}")
+        market_at=_timestamp(market["received_at"])
+        latest_at=_timestamp(latest["received_at"])
+        connected_at=_timestamp(connected["received_at"]) if connected else None
+        if not market_at or market_at.date()!=now.astimezone(IST).date():
+            return None,"NSE_FO market status is not from today's V3 session."
+        if connected_at and market_at < connected_at:
+            return None,"V3 reconnect occurred after the last market_info event; waiting for a fresh market status."
+        if latest_at and latest_at < market_at:
+            return None,"V3 feed lifecycle timestamps are inconsistent."
+        payload=json.loads(market.get("detail") or "{}")
         statuses=(payload.get("marketInfo") or {}).get("segmentStatus") or {}
         status=statuses.get("NSE_FO")
         if not status: return None,"NSE_FO segment status missing from feed."
-        return status,f"NSE_FO={status}"
+        return status,f"NSE_FO={status}; market_info received at {market_at.isoformat()}"
     except Exception:
-        return None,"Unable to parse V3 market status message."
+        return None,"Unable to parse current-session V3 market status message."
 
 
 def _trend(frame):
@@ -402,7 +421,7 @@ def run_shadow_scan(now=None,settings=None):
     if clock>=after:
         report["market_state"]="ENTRY_WINDOW_CLOSED"; report["summary"]=f"NO NEW ENTRY — V2 entry window closed at {after:%H:%M} IST."
         _write_report(report); return report
-    segment_status,segment_reason=_market_segment_status(store)
+    segment_status,segment_reason=_market_segment_status(store,now)
     report["nfo_feed_status"]=segment_status or "UNKNOWN"
     if segment_status!="NORMAL_OPEN":
         report["market_state"]="FEED_NOT_READY"
