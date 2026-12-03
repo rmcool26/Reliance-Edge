@@ -25,7 +25,7 @@ $BackupAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}"' -f $
 $BackupTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "4:00PM"
 Register-ScheduledTask -TaskName "RelianceEdgeV2-DailyArchiveBackup" -Action $BackupAction -Trigger $BackupTrigger -Settings $Settings -Principal $Principal -Description "Export and back up the V2 daily option archive after the NSE stock derivatives session." -Force | Out-Null
 
-$ShadowAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --interval 60' -f $Shadow) -WorkingDirectory $Root
+$ShadowAction = New-ScheduledTaskAction -Execute $Python -Argument ('"{0}" --interval 30' -f $Shadow) -WorkingDirectory $Root
 $ShadowTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At "9:30AM"
 Register-ScheduledTask -TaskName "RelianceEdgeV2-ShadowScanner" -Action $ShadowAction -Trigger $ShadowTrigger -Settings $Settings -Principal $Principal -Description "Run V2 five-stock live-signal analysis every 30 seconds; paper only, no broker orders." -Force | Out-Null
 
@@ -39,6 +39,6 @@ Get-ScheduledTask -TaskName "RelianceEdgeV2-OptionCollector","RelianceEdgeV2-Dai
 Write-Host ""
 Write-Host "Collector starts at 09:05 IST, waits until 09:15, collects until 15:45, and skips weekends/holidays."
 Write-Host "Live Market Data Feed V3 starts at 09:05, waits for 09:15, and disconnects at 15:45." 
-Write-Host "Shadow scanner starts at 09:30, checks every 30 seconds, and stops after the 14:45 entry cutoff." 
+Write-Host "Live-signal scanner starts at 09:30, checks every 30 seconds, and stops after the 14:45 entry cutoff." 
 Write-Host "Daily CSV.GZ + SQLite backup are produced after session close and again at 16:00."
 Write-Host "Keep this Windows PC powered on and the same Windows user signed in."
