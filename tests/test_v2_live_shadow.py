@@ -123,5 +123,33 @@ class LiveShadowTests(unittest.TestCase):
             self.assertIsNone(row)
             self.assertIn("No V3",reason)
 
+
+    def test_v3_option_feed_tick_is_archived_with_contract_metadata(self):
+        import tempfile, sqlite3
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.register_feed_instruments([
+                {"instrument_key":"NSE_EQ|TEST","symbol":"RELIANCE","instrument_role":"UNDERLYING"},
+                {"instrument_key":"NSE_FO|TESTCE","symbol":"RELIANCE","instrument_role":"OPTION",
+                 "trading_symbol":"RELIANCE26DEC1400CE","expiry":"2026-12-29","strike":1400,
+                 "option_type":"CE","lot_size":500},
+            ])
+            store.save_market_feed_ticks([
+                {"instrument_key":"NSE_EQ|TEST","received_at":"2026-12-03T04:00:00+00:00",
+                 "current_ts":"2026-12-03T04:00:00+00:00","ltp":1385.0},
+                {"instrument_key":"NSE_FO|TESTCE","received_at":"2026-12-03T04:00:00+00:00",
+                 "current_ts":"2026-12-03T04:00:00+00:00","last_trade_time":"2026-12-03T04:00:00+00:00",
+                 "ltp":22.0,"best_bid":21.8,"best_ask":22.0,"bid_qty":1000,"ask_qty":1000,
+                 "volume":5000,"oi":20000,"delta":0.5,"iv":0.24}
+            ])
+            with store.connect() as con:
+                row=con.execute("""SELECT symbol,instrument_key,expiry,strike,option_type,bid,ask,
+                    underlying_price,session_status,quote_timestamp_basis
+                    FROM forward_option_quotes""").fetchone()
+            self.assertEqual(tuple(row),("RELIANCE","NSE_FO|TESTCE","2026-12-29",1400.0,"CE",
+                21.8,22.0,1385.0,"REGULAR_SESSION","UPSTOX_V3_CURRENTTS"))
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
