@@ -65,6 +65,28 @@ except Exception as exc:
     st.error(f"Unable to read the V2 archive: {type(exc).__name__}: {exc}")
     st.stop()
 
+@st.cache_data(ttl=3)
+def read_feed_health(db_path:str):
+    with sqlite3.connect(db_path,timeout=10) as con:
+        ticks=pd.read_sql_query("""
+            SELECT COUNT(*) AS total_ticks,
+                   COUNT(DISTINCT instrument_key) AS instruments,
+                   MAX(received_at) AS latest_received
+            FROM live_market_feed_ticks
+        """,con)
+        latest_event=con.execute("""
+            SELECT received_at,event_type,detail
+            FROM market_feed_events
+            WHERE event_type='MARKET_INFO'
+            ORDER BY id DESC LIMIT 1
+        """).fetchone()
+        recent_event=con.execute("""
+            SELECT received_at,event_type,detail
+            FROM market_feed_events
+            ORDER BY id DESC LIMIT 1
+        """).fetchone()
+    return ticks, (dict(latest_event) if latest_event else None), (dict(recent_event) if recent_event else None)
+
 records=int(total.iloc[0]["records"] or 0)
 first=total.iloc[0]["first_capture"]
 last=total.iloc[0]["latest_capture"]
@@ -73,6 +95,41 @@ col1.metric("Archived option rows",f"{records:,}")
 col2.metric("Symbols captured",str(by_symbol.symbol.nunique()) if not by_symbol.empty else "0")
 col3.metric("Latest local capture",str(last or "—"))
 col4.metric("Research mode","READ ONLY")
+
+st.subheader("Upstox Market Data Feed V3 health")
+try:
+    feed_totals,market_event,recent_feed_event=read_feed_health(str(DB))
+    total_ticks=int(feed_totals.iloc[0]["total_ticks"] or 0)
+    instrument_count=int(feed_totals.iloc[0]["instruments"] or 0)
+    latest_received=feed_totals.iloc[0]["latest_received"]
+    feed_age=None
+    if latest_received:
+        dt=datetime.fromisoformat(str(latest_received).replace("Z","+00:00"))
+        if dt.tzinfo is None: dt=dt.replace(tzinfo=IST)
+        feed_age=max(0.0,(now-dt.astimezone(IST)).total_seconds())
+    feed_cols=st.columns(4)
+    feed_cols[0].metric("V3 feed ticks",f"{total_ticks:,}")
+    feed_cols[1].metric("Subscribed instruments observed",instrument_count)
+    feed_cols[2].metric("Latest feed tick age",f"{feed_age:.1f}s" if feed_age is not None else "—")
+    feed_cols[3].metric("Latest feed event",recent_feed_event.get("event_type","NOT STARTED") if recent_feed_event else "NOT STARTED")
+    if market_event:
+        try:
+            market_payload=json.loads(market_event.get("detail") or "{}")
+            segment_status=(market_payload.get("marketInfo") or {}).get("segmentStatus") or {}
+            nfo_status=segment_status.get("NSE_FO","UNKNOWN")
+        except Exception:
+            nfo_status="UNPARSEABLE"
+    else:
+        nfo_status="UNKNOWN"
+    if total_ticks==0 or feed_age is None:
+        st.warning("V3 feed has not produced a market tick yet. Shadow decisions will remain blocked.")
+    elif feed_age>5:
+        st.error(f"V3 feed is stale ({feed_age:.1f}s). Shadow decisions must not be used.")
+    else:
+        st.success(f"Latest V3 tick received {feed_age:.1f}s ago. NSE_FO status: {nfo_status}.")
+    st.caption("The feed monitor is diagnostic only. A recent tick for one instrument does not prove that every required symbol and selected option contract is fresh.")
+except Exception as exc:
+    st.error(f"Could not read V3 feed health: {type(exc).__name__}: {exc}")
 
 st.subheader("Five-stock archive overview")
 if by_symbol.empty:
