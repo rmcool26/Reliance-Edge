@@ -40,7 +40,7 @@ def _load_candidates(con):
     return list(candidates.values())
 
 
-def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,all_in_cost_bps):
+def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,all_in_cost_bps,max_spread_pct=0.025,delta_min=0.35,delta_max=0.65,min_volume=100,min_oi=1000):
     payload=candidate["payload"]; option=payload["option"]; symbol=payload["symbol"]
     key=option["instrument_key"]; lot=int(option.get("lot_size") or 0)
     if lot<=0: return {"status":"UNRESOLVED","reason":"Missing contract lot size."}
@@ -49,12 +49,15 @@ def _simulate(candidate,quotes,stop_pct,target_pct,max_hold_minutes,force_exit,a
     q=quotes[quotes.instrument_key.astype(str)==str(key)].copy()
     if q.empty: return {"status":"UNRESOLVED","reason":"No V3 option ticks for selected contract."}
     q["observed_at"]=_pdtime(q["observed_at"])
-    for c in ("bid","ask","bid_qty","ask_qty"):
+    for c in ("bid","ask","bid_qty","ask_qty","volume","oi","delta"):
         q[c]=pd.to_numeric(q[c],errors="coerce")
     q=q.dropna(subset=["observed_at"]).sort_values("observed_at")
     # Do not use the tick embedded in the alert itself: require an observed quote after scan time.
     entries=q[(q.observed_at>=signal_time)&(q.observed_at<=signal_time+pd.Timedelta(seconds=10))]
-    entries=entries[(entries.bid>0)&(entries.ask>entries.bid)&(entries.ask_qty>=lot)]
+    entries=entries[(entries.bid>0)&(entries.ask>entries.bid)&(entries.ask_qty>=lot)&(entries.bid_qty>=lot)]
+    entries=entries[((entries.ask-entries.bid)/entries.ask)<=max_spread_pct]
+    entries=entries[(entries.delta.abs()>=delta_min)&(entries.delta.abs()<=delta_max)]
+    entries=entries[(entries.volume>=min_volume)&(entries.oi>=min_oi)]
     if entries.empty:
         return {"status":"UNRESOLVED","reason":"No fresh V3 two-sided one-lot ask within 10 seconds after the alert."}
     entry=entries.iloc[0]; entry_time=entry.observed_at
@@ -125,6 +128,11 @@ def main():
     parser.add_argument("--stops",default="0.15,0.20,0.25")
     parser.add_argument("--targets",default="0.20,0.30,0.40")
     parser.add_argument("--min-signals",type=int,default=30)
+    parser.add_argument("--max-spread-pct",type=float,default=0.025)
+    parser.add_argument("--delta-min",type=float,default=0.35)
+    parser.add_argument("--delta-max",type=float,default=0.65)
+    parser.add_argument("--min-volume",type=int,default=100)
+    parser.add_argument("--min-oi",type=int,default=1000)
     args=parser.parse_args()
     db=ROOT/"data"/"v2"/"research.db"
     if not db.exists(): raise SystemExit("V2 research.db not found.")
@@ -135,7 +143,7 @@ def main():
         con.row_factory=sqlite3.Row
         candidates=_load_candidates(con)
         quotes=pd.read_sql_query("""SELECT observed_at,instrument_key,bid,ask,bid_qty,ask_qty,
-            source,quote_timestamp_basis,session_status,bid_ask_status
+            volume,oi,delta,source,quote_timestamp_basis,session_status,bid_ask_status
             FROM forward_option_quotes
             WHERE source='upstox_market_data_feed_v3'
               AND quote_timestamp_basis='UPSTOX_V3_CURRENTTS'
@@ -149,7 +157,8 @@ def main():
         for target in targets:
             cohort=[]
             for candidate in candidates:
-                trade=_simulate(candidate,quotes,stop,target,args.max_hold_minutes,force_exit,args.cost_bps_per_side)
+                trade=_simulate(candidate,quotes,stop,target,args.max_hold_minutes,force_exit,args.cost_bps_per_side,
+                    args.max_spread_pct,args.delta_min,args.delta_max,args.min_volume,args.min_oi)
                 if trade.get("status")!="UNRESOLVED":
                     trade.update({"signal_id":candidate["signal_id"],"symbol":candidate["payload"].get("symbol")})
                 else:
@@ -164,6 +173,9 @@ def main():
         "historical_preopen_rows_excluded":True,"candidate_signals":len(candidates),
         "quotes_rows":len(quotes),"stops":stops,"targets":targets,"max_hold_minutes":args.max_hold_minutes,
         "force_exit_ist":"15:20","all_in_cost_bps_per_side_assumption":args.cost_bps_per_side,
+        "entry_filters":{"max_spread_pct":args.max_spread_pct,"delta_min":args.delta_min,
+            "delta_max":args.delta_max,"min_volume":args.min_volume,"min_oi":args.min_oi,
+            "minimum_bid_qty_lots":1,"minimum_ask_qty_lots":1},
         "minimum_signal_count_for_review":args.min_signals,
         "release_status":"NOT APPROVED — minimum sample size, out-of-sample selection, complete statutory charge model and prospective paper validation still required.",
         "results":results}
