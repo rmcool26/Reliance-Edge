@@ -204,5 +204,21 @@ class LiveShadowTests(unittest.TestCase):
         self.assertTrue(_news_gate_passes(verified,"BULLISH"))
         self.assertFalse(_news_gate_passes(verified,"BEARISH"))
 
+
+    def test_overview_shows_completed_timeframe_context_without_pattern(self):
+        row=build_overview_row({
+            "symbol":"RELIANCE","decision":"NO TRADE","directional_bias":"NO CLEAR BIAS",
+            "trend15_label":"Bullish: close > EMA20 > EMA50",
+            "daily_trend_label":"Bearish: close < EMA20 < EMA50",
+            "technical_context":{"latest_5m_close":1385.0,"latest_5m_close_time":"2026-12-03T09:50:00+05:30",
+                "vwap":1381.5,"vwap_location":"ABOVE_VWAP","ema9":1384.0,"ema21":1382.0,
+                "ema_momentum":"BULLISH","relative_volume":1.4},
+        })
+        self.assertIn("Bullish",row["15m / Daily"])
+        self.assertIn("Bearish",row["15m / Daily"])
+        self.assertIn("ABOVE_VWAP",row["VWAP / location"])
+        self.assertIn("BULLISH",row["Momentum / RVOL"])
+        self.assertIn("1385.0",row["5m close / time"])
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
