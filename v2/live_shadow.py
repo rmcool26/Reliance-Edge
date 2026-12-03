@@ -332,40 +332,65 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         if len(b5)<60 or len(b15)<55 or len(bd)<55 or local5.empty:
             result["gates"]["history"]=False
             result["reasons"].append("Insufficient completed 5m/15m/daily history or today's 5m bars."); return result
+        # Calculate technical context for every stock before looking for a fresh pattern.
+        # A NO TRADE row must still show what the completed 15m/daily/5m data says.
+        trend15,trend15_reason=_trend(b15)
+        result["trend15_label"]=trend15_reason
+        daily_frame=bd.copy()
+        daily_frame["ts"]=pd.to_datetime(daily_frame.ts,utc=True,errors="coerce")
+        daily_frame=daily_frame[pd.to_datetime(daily_frame.ts,utc=True).dt.tz_convert(IST).dt.date<now.date()]
+        daily_trend,daily_reason=_trend(daily_frame) if len(daily_frame)>=55 else (0,"Insufficient previous completed daily history")
+        result["daily_trend_label"]=daily_reason
+
+        enriched5=enrich_ohlcv(b5)
+        latest5=enriched5.iloc[-1]
+        candle_open=pd.to_datetime(latest5.ts,utc=True).to_pydatetime()
+        candle_close=(candle_open+timedelta(minutes=5)).astimezone(IST)
+        candle_age=(now-candle_close).total_seconds()
+        result["underlying"]["latest_5m_close_time"]=candle_close.isoformat()
+        latest_close=float(latest5.close)
+        latest_vwap=float(latest5.vwap) if pd.notna(latest5.vwap) else None
+        ema9=float(latest5.ema9) if pd.notna(latest5.ema9) else None
+        ema21=float(latest5.ema21) if pd.notna(latest5.ema21) else None
+        raw_relative_volume=float(latest5.relative_volume) if pd.notna(latest5.relative_volume) else None
+        price_loc=1 if latest_vwap is not None and latest_close>latest_vwap else -1 if latest_vwap is not None and latest_close<latest_vwap else 0
+        momentum=1 if ema9 is not None and ema21 is not None and ema9>ema21 and latest_close>ema9 else -1 if ema9 is not None and ema21 is not None and ema9<ema21 and latest_close<ema9 else 0
+        relvol=min(1.0,max(0.0,(raw_relative_volume-.8))) if raw_relative_volume is not None else 0.0
+        result["technical_context"]={
+            "latest_5m_close":latest_close,
+            "latest_5m_close_time":candle_close.isoformat(),
+            "vwap":latest_vwap,
+            "vwap_location":"ABOVE_VWAP" if price_loc>0 else "BELOW_VWAP" if price_loc<0 else "AT_OR_UNAVAILABLE",
+            "ema9":ema9,"ema21":ema21,
+            "ema_momentum":"BULLISH" if momentum>0 else "BEARISH" if momentum<0 else "NEUTRAL",
+            "relative_volume":raw_relative_volume,
+        }
+        if candle_age < -2 or candle_age > 10*60:
+            result["gates"]["five_minute_candle_fresh"]=False
+            result["reasons"].append("Latest completed 5m candle missing or older than 10 minutes.")
+            return result
+
         events=[e for e in detect_patterns(local5) if e.status=="CONFIRMED" and e.direction in ("BULLISH","BEARISH")]
         fresh_events=[]
         for event in events:
             conf_open=_timestamp(event.confirmation_time)
             confirmed_at=conf_open+timedelta(minutes=5) if conf_open else None
-            if confirmed_at and 0<=(now-confirmed_at).total_seconds()<=10*60: fresh_events.append(event)
+            if confirmed_at and 0<=(now-confirmed_at).total_seconds()<=10*60:
+                fresh_events.append(event)
         if not fresh_events:
             result["gates"]["pattern"]=False
+            result["reasons"].extend([trend15_reason,daily_reason])
             result["reasons"].append("No 5m directional pattern confirmed by the immediately following completed bar within the last 10 minutes.")
             return result
-        event=fresh_events[-1]; direction=event.direction
+        event=fresh_events[-1]
+        direction=event.direction
         result["directional_bias"]=direction
         pattern_payload=event.to_dict()
         conf_open=_timestamp(event.confirmation_time)
         confirmed_at=conf_open+timedelta(minutes=5) if conf_open else None
         pattern_payload["confirmation_at"]=confirmed_at.isoformat() if confirmed_at else None
         result["pattern"]=pattern_payload
-        trend15,trend15_reason=_trend(b15); result["trend15_label"]=trend15_reason
-        daily_frame=bd.copy()
-        daily_frame["ts"]=pd.to_datetime(daily_frame.ts,utc=True,errors="coerce")
-        daily_frame=daily_frame[pd.to_datetime(daily_frame.ts,utc=True).dt.tz_convert(IST).dt.date<now.date()]
-        daily_trend,daily_reason=_trend(daily_frame) if len(daily_frame)>=55 else (0,"Insufficient previous completed daily history")
-        result["daily_trend_label"]=daily_reason
-        enriched5=enrich_ohlcv(b5); latest5=enriched5.iloc[-1]
-        candle_open=pd.to_datetime(latest5.ts,utc=True).to_pydatetime()
-        candle_close=(candle_open+timedelta(minutes=5)).astimezone(IST)
-        candle_age=(now-candle_close).total_seconds()
-        if candle_age < -2 or candle_age > 10*60:
-            result["gates"]["five_minute_candle_fresh"]=False
-            result["reasons"].append("Latest completed 5m candle missing or older than 10 minutes."); return result
-        result["underlying"]["latest_5m_close_time"]=candle_close.isoformat()
-        price_loc=1 if latest5.close>latest5.vwap else -1 if latest5.close<latest5.vwap else 0
-        momentum=1 if latest5.ema9>latest5.ema21 and latest5.close>latest5.ema9 else -1 if latest5.ema9<latest5.ema21 and latest5.close<latest5.ema9 else 0
-        relvol=min(1.0,max(0.0,(float(latest5.relative_volume)-.8))) if pd.notna(latest5.relative_volume) else 0.0
+        result["reasons"].extend([trend15_reason,daily_reason])
         api._v2_news_max_age_hours=float(cfg.get("v2",{}).get("news",{}).get("max_age_hours",24))
         news=_news_evidence(api,symbol,now); result["news"]=news
         option,option_reason=_select_option(api,symbol,key,direction,spot,cfg,now.date(),store,now)
