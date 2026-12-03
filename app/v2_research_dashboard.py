@@ -14,7 +14,7 @@ IST=ZoneInfo("Asia/Kolkata")
 
 st.set_page_config(page_title="RELIANCE Edge V2 Research Monitor",page_icon="🧪",layout="wide")
 st.title("RELIANCE Edge V2 — Research Monitor")
-st.caption("Local, read-only monitoring of V2 option archives and historical research data. No trading signals, no broker orders.")
+st.caption("V2 shadow decision desk and archive monitor. Observation only: no live order instructions and no broker orders.")
 st.info("This is a V2 research monitor, not the V1 multi-stock trading dashboard. It reads the local SQLite database on this PC.")
 
 now=datetime.now(IST)
@@ -122,7 +122,23 @@ signal_path=ROOT/"data"/"v2"/"research"/"live_signals_latest.json"
 if signal_path.exists():
     try:
         signal_report=json.loads(signal_path.read_text(encoding="utf-8"))
-        st.caption(f"Generated: {signal_report.get('generated_at','—')} · Mode: {signal_report.get('mode','—')} · Broker orders sent: {signal_report.get('paper_orders_sent',False)}")
+        generated_text=signal_report.get("generated_at","")
+        st.caption(f"Generated: {generated_text or '—'} · Mode: {signal_report.get('mode','—')} · Broker orders sent: {signal_report.get('paper_orders_sent',False)}")
+        scan_age_seconds=None
+        if generated_text:
+            try:
+                generated_dt=datetime.fromisoformat(generated_text.replace("Z","+00:00"))
+                if generated_dt.tzinfo is None:
+                    generated_dt=generated_dt.replace(tzinfo=IST)
+                scan_age_seconds=max(0.0,(now-generated_dt.astimezone(IST)).total_seconds())
+            except ValueError:
+                pass
+        if scan_age_seconds is None:
+            st.error("SCAN TIME UNKNOWN — do not act on this report.")
+        elif scan_age_seconds>90:
+            st.error(f"STALE SHADOW REPORT — {scan_age_seconds:.0f}s old. Do not use for any trading decision.")
+        else:
+            st.info(f"Shadow report age: {scan_age_seconds:.0f}s. Observation only; not a live execution quote.")
         market_state=signal_report.get("market_state","UNKNOWN")
         summary=signal_report.get("summary","No summary available")
         if market_state=="OPEN":
