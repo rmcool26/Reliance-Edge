@@ -98,19 +98,19 @@ def _trend(frame):
 def _classify_news_text(text):
     value=str(text or "").lower()
     rules=[
-        ("ORDER_WIN","BULLISH",r"\\b(wins?|secures?|bags?|awarded|receives?)\\b.{0,80}\\b(order|contract|deal)\\b"),
-        ("EARNINGS_GROWTH","BULLISH",r"\\b(revenue|operating profit|net profit|profit)\\b.{0,30}\\b(rises?|rose|grows?|grew|jumps?|increases?|increased|up)\\b"),
-        ("EARNINGS_DECLINE","BEARISH",r"\\b(revenue|operating profit|net profit|profit)\\b.{0,30}\\b(falls?|fell|declines?|declined|drops?|dropped|down)\\b"),
-        ("EARNINGS_BEAT","BULLISH",r"\\b(beats?|beat)\\b.{0,30}\\b(estimates?|expectations?|consensus)\\b"),
-        ("EARNINGS_MISS","BEARISH",r"\\b(misses?|missed)\\b.{0,30}\\b(estimates?|expectations?|consensus)\\b"),
-        ("REGULATORY_PENALTY","BEARISH",r"\\b(penalty|penalties|fine|fined|sanction|sanctions)\\b"),
-        ("INVESTIGATION","BEARISH",r"\\b(probe|investigation|raids?|fraud|show cause notice)\\b"),
-        ("RATING_DOWNGRADE","BEARISH",r"\\b(rating|outlook)\\b.{0,30}\\b(downgrade|downgraded|negative outlook)\\b"),
-        ("RATING_UPGRADE","BULLISH",r"\\b(rating|outlook)\\b.{0,30}\\b(upgrade|upgraded|positive outlook)\\b"),
-        ("ORDER_CANCELLATION","BEARISH",r"\\b(order|contract|deal)\\b.{0,40}\\b(cancelled|canceled|terminated|withdrawn)\\b"),
-        ("GUIDANCE_CUT","BEARISH",r"\\b(guidance|forecast)\\b.{0,40}\\b(cut|lowered|reduced)\\b"),
-        ("DIVIDEND_OR_BUYBACK","BULLISH",r"\\b(dividend declared|buyback announced|share buyback)\\b"),
-        ("CAPACITY_EXPANSION","BULLISH",r"\\b(new plant|capacity expansion|new facility|commissioned new)\\b"),
+        ("ORDER_WIN","BULLISH",r"\b(wins?|secures?|bags?|awarded|receives?)\b.{0,80}\b(order|contract|deal)\b"),
+        ("EARNINGS_GROWTH","BULLISH",r"\b(revenue|operating profit|net profit|profit)\b.{0,30}\b(rises?|rose|grows?|grew|jumps?|increases?|increased|up)\b"),
+        ("EARNINGS_DECLINE","BEARISH",r"\b(revenue|operating profit|net profit|profit)\b.{0,30}\b(falls?|fell|declines?|declined|drops?|dropped|down)\b"),
+        ("EARNINGS_BEAT","BULLISH",r"\b(beats?|beat)\b.{0,30}\b(estimates?|expectations?|consensus)\b"),
+        ("EARNINGS_MISS","BEARISH",r"\b(misses?|missed)\b.{0,30}\b(estimates?|expectations?|consensus)\b"),
+        ("REGULATORY_PENALTY","BEARISH",r"\b(penalty|penalties|fine|fined|sanction|sanctions)\b"),
+        ("INVESTIGATION","BEARISH",r"\b(probe|investigation|raids?|fraud|show cause notice)\b"),
+        ("RATING_DOWNGRADE","BEARISH",r"\b(rating|outlook)\b.{0,30}\b(downgrade|downgraded|negative outlook)\b"),
+        ("RATING_UPGRADE","BULLISH",r"\b(rating|outlook)\b.{0,30}\b(upgrade|upgraded|positive outlook)\b"),
+        ("ORDER_CANCELLATION","BEARISH",r"\b(order|contract|deal)\b.{0,40}\b(cancelled|canceled|terminated|withdrawn)\b"),
+        ("GUIDANCE_CUT","BEARISH",r"\b(guidance|forecast)\b.{0,40}\b(cut|lowered|reduced)\b"),
+        ("DIVIDEND_OR_BUYBACK","BULLISH",r"\b(dividend declared|buyback announced|share buyback)\b"),
+        ("CAPACITY_EXPANSION","BULLISH",r"\b(new plant|capacity expansion|new facility|commissioned new)\b"),
     ]
     matched=[(event,direction) for event,direction,pattern in rules if re.search(pattern,value)]
     directions={direction for _,direction in matched}
