@@ -266,7 +266,10 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         event = fresh_events[-1]
         direction = event.direction
         result["directional_bias"] = direction
-        result["pattern"] = event.to_dict()
+        pattern_payload = event.to_dict()
+        confirmation_bar_open = _timestamp(event.confirmation_time)
+        pattern_payload["confirmation_at"] = (confirmation_bar_open + timedelta(minutes=5)).isoformat() if confirmation_bar_open else None
+        result["pattern"] = pattern_payload
         trend15, trend15_reason = _trend(b15)
         result["trend15_label"] = trend15_reason
         daily_frame = bd.copy()
@@ -296,7 +299,8 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         result["candidate"] = "CE candidate (watch only)" if direction == "BULLISH" else "PE candidate (watch only)"
         result["entry_trigger"] = "Next completed 5m confirmation already observed; no entry until live V3 quote and all release gates pass."
         event_confirmation_open = _timestamp(event.confirmation_time)
-        result["signal_expires_at"] = (event_confirmation_open + timedelta(minutes=15)).isoformat() if event_confirmation_open else None
+        event_confirmed_at = event_confirmation_open + timedelta(minutes=5) if event_confirmation_open else None
+        result["signal_expires_at"] = (event_confirmed_at + timedelta(minutes=10)).isoformat() if event_confirmed_at else None
         paper = cfg.get("paper", {})
         risk_cfg = cfg.get("risk", {})
         release_cfg = cfg.get("release", {})
