@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+import re
 from urllib.parse import quote, urlparse
 from zoneinfo import ZoneInfo
 
@@ -94,40 +95,76 @@ def _trend(frame):
     return 0,"No aligned EMA trend"
 
 
+def _classify_news_text(text):
+    value=str(text or "").lower()
+    rules=[
+        ("ORDER_WIN","BULLISH",r"\\b(wins?|secures?|bags?|awarded|receives?)\\b.{0,80}\\b(order|contract|deal)\\b"),
+        ("EARNINGS_GROWTH","BULLISH",r"\\b(revenue|operating profit|net profit|profit)\\b.{0,30}\\b(rises?|rose|grows?|grew|jumps?|increases?|increased|up)\\b"),
+        ("EARNINGS_DECLINE","BEARISH",r"\\b(revenue|operating profit|net profit|profit)\\b.{0,30}\\b(falls?|fell|declines?|declined|drops?|dropped|down)\\b"),
+        ("EARNINGS_BEAT","BULLISH",r"\\b(beats?|beat)\\b.{0,30}\\b(estimates?|expectations?|consensus)\\b"),
+        ("EARNINGS_MISS","BEARISH",r"\\b(misses?|missed)\\b.{0,30}\\b(estimates?|expectations?|consensus)\\b"),
+        ("REGULATORY_PENALTY","BEARISH",r"\\b(penalty|penalties|fine|fined|sanction|sanctions)\\b"),
+        ("INVESTIGATION","BEARISH",r"\\b(probe|investigation|raids?|fraud|show cause notice)\\b"),
+        ("RATING_DOWNGRADE","BEARISH",r"\\b(rating|outlook)\\b.{0,30}\\b(downgrade|downgraded|negative outlook)\\b"),
+        ("RATING_UPGRADE","BULLISH",r"\\b(rating|outlook)\\b.{0,30}\\b(upgrade|upgraded|positive outlook)\\b"),
+        ("ORDER_CANCELLATION","BEARISH",r"\\b(order|contract|deal)\\b.{0,40}\\b(cancelled|canceled|terminated|withdrawn)\\b"),
+        ("GUIDANCE_CUT","BEARISH",r"\\b(guidance|forecast)\\b.{0,40}\\b(cut|lowered|reduced)\\b"),
+        ("DIVIDEND_OR_BUYBACK","BULLISH",r"\\b(dividend declared|buyback announced|share buyback)\\b"),
+        ("CAPACITY_EXPANSION","BULLISH",r"\\b(new plant|capacity expansion|new facility|commissioned new)\\b"),
+    ]
+    matched=[(event,direction) for event,direction,pattern in rules if re.search(pattern,value)]
+    directions={direction for _,direction in matched}
+    if len(directions)!=1:
+        return {"event_class":"CONFLICTED" if matched else "UNCLASSIFIED",
+                "direction":"NEUTRAL","score":None,"classified":False,
+                "reason":"Conflicting event cues." if matched else "No supported directional event phrase matched."}
+    event=matched[0][0] if len(matched)==1 else "+".join(x[0] for x in matched)
+    direction=next(iter(directions))
+    return {"event_class":event,"direction":direction,"score":0.65 if direction=="BULLISH" else -0.65,
+            "classified":True,"reason":"Deterministic headline phrase rules; not a semantic fact-check."}
+
+
 def _news_evidence(api,symbol,now):
     try: items=api.market_news(api._v2_symbol_keys[symbol])
     except Exception as exc:
-        return {"verified":False,"source_domain_approved":False,"score":None,"title":None,"source":None,
-                "published_at":None,"reason":f"News retrieval failed: {type(exc).__name__}: {exc}"}
+        return {"verified":False,"source_domain_approved":False,"primary_source_classified":False,
+                "score":None,"title":None,"source":None,"published_at":None,
+                "event_class":"UNAVAILABLE","reason":f"News retrieval failed: {type(exc).__name__}: {exc}"}
+    max_age_hours=float(api._v2_news_max_age_hours) if getattr(api,"_v2_news_max_age_hours",None) else 24.0
     candidates=[]
     for item in items:
         title=str(item.get("title") or "").strip()
+        summary=str(item.get("summary") or "").strip()
         url=str(item.get("url") or "").strip()
         published=_timestamp(item.get("published_at"))
         if not title or not url or not published: continue
         age=(now-published).total_seconds()
-        if age<0 or age>6*3600: continue
-        host=(urlparse(url).hostname or "").lower()
+        if age<0 or age>max_age_hours*3600: continue
+        parsed=urlparse(url); host=(parsed.hostname or "").lower()
         if host.startswith("www."): host=host[4:]
+        if parsed.scheme.lower()!="https" or not host: continue
         issuer=any(host==d or host.endswith("."+d) for d in ISSUER_DOMAINS.get(symbol,set()))
         exchange=any(host==d or host.endswith("."+d) for d in EXCHANGE_DOMAINS)
-        publisher=any(host==d or host.endswith("."+d) for d in PUBLISHER_DOMAINS)
-        # Upstox has already mapped the article to this instrument. Display recent HTTPS publisher
-        # links even when the destination is a third-party media site; only issuer/exchange domains
-        # count as primary-source provenance, and none is called factual verification here.
-        if urlparse(url).scheme.lower()!="https" or not host: continue
-        source_class="ISSUER_DOMAIN_ONLY" if issuer else "EXCHANGE_DOMAIN_ONLY" if exchange else "EXTERNAL_PUBLISHER_VIA_UPSTOX"
-        candidates.append((published,title,url,item.get("source") or host,source_class,issuer or exchange))
+        primary=issuer or exchange
+        source_class="ISSUER_PRIMARY_SOURCE" if issuer else "EXCHANGE_PRIMARY_SOURCE" if exchange else "EXTERNAL_PUBLISHER_VIA_UPSTOX"
+        classified=_classify_news_text(title+" "+summary)
+        candidates.append((published,title,summary,url,item.get("source") or host,source_class,primary,classified))
     if not candidates:
-        return {"verified":False,"source_domain_approved":False,"score":None,"title":None,"source":None,
-                "published_at":None,"reason":"No recent instrument-mapped HTTPS headline in the Upstox News API response in the last six hours."}
-    published,title,url,source,source_class,domain_approved=max(candidates,key=lambda x:x[0])
-    return {"verified":False,"source_domain_approved":bool(domain_approved),"source_class":source_class,
-            "score":None,"title":title,"source":source,"url":url,"published_at":published.isoformat(),
-            "age_minutes":round((now-published).total_seconds()/60,1),
-            "event_class":"UNCLASSIFIED","materiality":"UNASSESSED","sentiment":"UNASSESSED",
-            "reason":"Headline surfaced by the instrument-mapped Upstox News API for manual review. Publisher/domain provenance is not factual verification or validated event classification; hybrid news gate remains blocked."}
-
+        return {"verified":False,"source_domain_approved":False,"primary_source_classified":False,
+                "score":None,"title":None,"source":None,"published_at":None,"event_class":"UNAVAILABLE",
+                "reason":"No recent instrument-mapped HTTPS headline in Upstox News API response within the configured age window."}
+    published,title,summary,url,source,source_class,primary,classified=max(candidates,key=lambda x:x[0])
+    primary_classified=bool(primary and classified["classified"])
+    return {"verified":False,"source_domain_approved":bool(primary),
+            "primary_source_classified":primary_classified,
+            "source_class":source_class,"score":classified["score"] if primary_classified else None,
+            "direction":classified["direction"] if primary_classified else "UNASSESSED",
+            "event_class":classified["event_class"] if primary_classified else "UNVERIFIED_"+classified["event_class"],
+            "title":title,"summary":summary,"source":source,"url":url,
+            "published_at":published.isoformat(),"age_minutes":round((now-published).total_seconds()/60,1),
+            "sentiment":"RULE_CLASSIFIED_NOT_FACT_CHECKED" if primary_classified else "UNASSESSED",
+            "reason":("Primary issuer/exchange domain plus deterministic event phrase classification; not a semantic fact-check."
+                if primary_classified else "Headline displayed for manual review. External publisher or unclassified event cannot satisfy the hybrid news gate.")}
 
 def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
     contracts=api.option_contracts(underlying_key)
@@ -307,17 +344,18 @@ def analyse_symbol(api,symbol_cfg,cfg,market,now,holidays,store):
         sign=1 if direction=="BULLISH" else -1
         market_ok=bool(market.get("available") and market_score*sign>=0 and market.get("vix",99)<25)
         trend_ok=trend15*sign>0; daily_ok=daily_trend*sign>0
-        news_ok=bool(news.get("verified") and news.get("score") is not None and news["score"]*sign>=.15)
+        news_ok=bool(news.get("primary_source_classified") and news.get("score") is not None and news["score"]*sign>=.15)
         premium_ok=bool(option_ok and max_premium>0 and option.get("premium_per_lot_inr",float("inf"))<=max_premium)
         risk_ok=bool(paper_enabled and paper_signal_enabled and research_approved and max_premium>0 and max_daily_loss>0)
+        api._v2_news_max_age_hours=float(cfg.get("v2",{}).get("news",{}).get("max_age_hours",24))
         result["gates"]={"underlying_feed_fresh":True,"five_minute_candle_fresh":True,"pattern":True,
-            "trend15":trend_ok,"daily_trend":daily_ok,"verified_news":news_ok,"market_context":market_ok,
+            "trend15":trend_ok,"daily_trend":daily_ok,"primary_source_catalyst":news_ok,"market_context":market_ok,
             "option_live_feed":option_ok,"option_liquidity":option_ok,"premium_budget":premium_ok,
             "daily_risk_budget":max_daily_loss>0,"research_approved":research_approved,
             "paper_entry_switch":paper_signal_enabled}
         decision=model_signal("V2_HYBRID",direction=direction,pattern=event,trend15=float(trend15),
             price_location=float(price_loc),vwap_momentum=float(momentum),relative_volume=float(relvol),
-            market_sector=float(market_score),news_score=news.get("score"),news_verified=bool(news.get("verified")),
+            market_sector=float(market_score),news_score=news.get("score"),news_verified=bool(news.get("primary_source_classified")),
             option_eligible=option_ok,risk_approved=risk_ok)
         result["score"]=decision.score; result["reasons"]+=list(decision.reasons)
         result["reasons"] += [trend15_reason,daily_reason,news.get("reason",""),option_reason,market.get("reason","")]
