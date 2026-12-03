@@ -5,11 +5,11 @@ A trader must be able to scan all five stocks in one overview and understand: st
 
 ## One-row overview
 Required columns (horizontal scrolling is acceptable):
-1. Symbol and spot; quote/candle timestamp and staleness.
+1. Symbol and spot; quote age.
 2. Decision state: NO TRADE, SETUP WATCH, PAPER PLAN READY. Never say BUY CE/PE while release gates are blocked.
-3. Direction and 5m candle pattern; pattern and next-bar confirmation timestamps.
-4. 15m trend, previous completed daily trend, VWAP location, relative volume.
-5. News headline, issuer/exchange domain, published time/age and source-review status.
+3. 15m directional analysis and latest 15m pattern; 5m entry pattern and next-bar confirmation time.
+4. Previous completed daily trend and 5m VWAP/EMA/relative-volume context.
+5. Identified finding column summarising 15m/5m pattern, news event/headline and other detected context; full source detail is in the expander.
 6. NIFTY/VIX state and status.
 7. Exact option symbol, CE/PE, strike, expiry, instrument key and lot size.
 8. Live bid/ask, bid/ask quantity, spread, quote time/age, volume, OI, IV and delta.
@@ -22,7 +22,7 @@ Detailed expander for each symbol contains all underlying and option evidence an
 
 ## Decision state contract
 - NO TRADE: no confirmed fresh directional pattern, missing/stale source data, contradictory trend/context, or any critical feed/gate unavailable.
-- SETUP WATCH: a directional 5m pattern is confirmed by the immediately following completed 5m candle, but one or more other research or market gates is not approved. This is observation only, not an instruction to buy.
+- SETUP WATCH: 15m analysis is directional and an aligned 5m pattern is confirmed by the immediately following completed 5m candle, but one or more other research or market gates is not approved. This is observation only, not an instruction to buy.
 - PAPER PLAN READY: reserved for a later release after every hard gate passes and a separate risk-approved paper executor is enabled. It remains disabled in this branch.
 - No live order state exists in V2. The app cannot place orders.
 
@@ -63,3 +63,11 @@ A trusted domain is only source provenance; it does not validate the factual acc
 
 ## Current status
 The decision table and shadow report are research UX, not trade advice. Paper entry is disabled; risk rupee budgets are zero/unconfigured; no numeric option SL/target can be shown as valid. The project is not released for live trading.
+
+
+## Compact live dashboard
+- Default screen is a V1-like compact five-stock overview. Only essential columns are shown; detailed evidence and research tables are collapsed by default.
+- Auto-refresh interval: 10 seconds. Scanner analysis interval: 30 seconds.
+- 15m completed trend/pattern is the analysis layer. 5m next-bar pattern confirmation is the entry-timing layer. Direction mismatch means NO TRADE.
+- The identified finding column must show the relevant detected pattern/news/context, and the detailed expander contains evidence links, source status, fundamentals, option quote/depth, risk and failed gates.
+- LIVE_SIGNAL_ONLY does not imply broker execution. Paper entry and live orders remain disabled until all release gates are separately approved.
