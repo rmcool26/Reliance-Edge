@@ -162,8 +162,8 @@ def main():
             received=datetime.now(timezone.utc).isoformat(timespec="milliseconds")
             for row in records:
                 row["received_at"]=received
-                store.save_market_feed_tick(row)
             if records:
+                store.save_market_feed_ticks(records)
                 log.info("[feed] saved %s instrument updates",len(records))
         except Exception:
             log.exception("[feed] message processing error")
