@@ -35,14 +35,16 @@ class LiveShadowTests(unittest.TestCase):
 
     def test_official_issuer_domain_is_not_misrepresented_as_fact_verified(self):
         now=datetime(2026,12,3,10,0,tzinfo=IST)
-        api=FakeNewsApi([{"title":"Reliance Industries announces major contract order growth",
+        api=FakeNewsApi([{"title":"Reliance Industries wins major contract order",
             "url":"https://www.ril.com/investor/resource-center/corporate-announcements/123",
             "published_at":"2026-12-03T09:30:00+05:30","source":"RIL"}])
         result=_news_evidence(api,"RELIANCE",now)
         self.assertTrue(result["source_domain_approved"])
+        self.assertTrue(result["primary_source_classified"])
         self.assertFalse(result["verified"])
-        self.assertIsNone(result["score"])
-        self.assertEqual(result["source_class"],"ISSUER_DOMAIN_ONLY")
+        self.assertEqual(result["score"],0.65)
+        self.assertEqual(result["event_class"],"ORDER_WIN")
+        self.assertEqual(result["source_class"],"ISSUER_PRIMARY_SOURCE")
 
     def test_unknown_news_domain_is_not_source_verified(self):
         now=datetime(2026,12,3,10,0,tzinfo=IST)
@@ -150,6 +152,18 @@ class LiveShadowTests(unittest.TestCase):
                     FROM forward_option_quotes""").fetchone()
             self.assertEqual(tuple(row),("RELIANCE","NSE_FO|TESTCE","2026-12-29",1400.0,"CE",
                 21.8,22.0,1385.0,"REGULAR_SESSION","UPSTOX_V3_CURRENTTS"))
+
+
+    def test_conflicting_primary_source_event_is_not_directionally_scored(self):
+        now=datetime(2026,12,3,10,0,tzinfo=IST)
+        api=FakeNewsApi([{"title":"Reliance wins order but faces regulatory penalty",
+            "url":"https://www.ril.com/investor/resource-center/corporate-announcements/456",
+            "published_at":"2026-12-03T09:30:00+05:30","source":"RIL"}])
+        result=_news_evidence(api,"RELIANCE",now)
+        self.assertTrue(result["source_domain_approved"])
+        self.assertFalse(result["primary_source_classified"])
+        self.assertIsNone(result["score"])
+        self.assertEqual(result["event_class"],"UNVERIFIED_CONFLICTED")
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
