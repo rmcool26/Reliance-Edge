@@ -62,7 +62,10 @@ def build_overview_row(item: dict[str, Any]) -> dict[str, Any]:
         "Spread": spread_text,
         "Volume / OI": f"{option.get('volume','—')} / {option.get('oi','—')}",
         "Delta / IV": f"{option.get('delta','—')} / {option.get('iv','—')}",
-        "Entry reference ask": f"₹{float(ask):,.2f} (REST snapshot)" if ask is not None else "—",
+        "Entry reference ask": (
+            f"₹{float(ask):,.2f} (V3 feed)" if ask is not None and option.get("live_feed_fresh")
+            else f"₹{float(ask):,.2f} (REST discovery only)" if ask is not None else "—"
+        ),
         "One-lot premium": premium_text,
         "Premium cap ₹": item.get("max_premium_budget_inr", "—"),
         "Daily loss cap ₹": item.get("daily_loss_budget_inr", "—"),
