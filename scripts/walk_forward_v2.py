@@ -51,12 +51,14 @@ def main():
     p.add_argument("--models",default="ABCD")
     p.add_argument("--data-dir",default=str(ROOT/"data"/"v2"/"prepared"))
     p.add_argument("--news-csv",default=None)
-    p.add_argument("--cost-bps-per-side",type=float,default=5.0)
+    p.add_argument("--cost-bps-per-side",type=float,default=None)
     args=p.parse_args()
 
     config_path=ROOT/"config"/"v2_research.yaml"
     cfg=yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
     periods=cfg.get("backtest",{})
+    cost_bps_per_side=float(args.cost_bps_per_side if args.cost_bps_per_side is not None
+                            else periods.get("cost_bps_per_side",5.0))
     windows=[
         ("TRAIN",*periods.get("train_period",["2022-01-01","2024-12-31"])),
         ("VALIDATION",*periods.get("validation_period",["2025-01-01","2025-12-31"])),
@@ -85,7 +87,7 @@ def main():
                         "label":"UNDERLYING_DIRECTION_PROXY_ONLY"})
                 continue
             trades,all_metrics=run_backtest(five,model,bars_15m=fifteen,bars_daily=daily,
-                news_events=news,cost_bps_per_side=args.cost_bps_per_side)
+                news_events=news,cost_bps_per_side=cost_bps_per_side)
             if trades.empty:
                 for period,start,end in windows:
                     rows.append(_metrics(trades,model,symbol,period,start,end))
@@ -105,6 +107,7 @@ def main():
     report={"generated_at":datetime.now(IST).isoformat(),"mode":"RESEARCH_ONLY",
         "label":"UNDERLYING_DIRECTION_PROXY_ONLY — these results are not options P&L and do not approve trading.",
         "periods":[{"period":p,"start":a,"end":b} for p,a,b in windows],
+        "cost_bps_per_side":cost_bps_per_side,
         "minimum_aggregate_oos_trades":int(periods.get("minimum_aggregate_oos_trades",100)),
         "preferred_minimum_pattern_occurrences":int(periods.get("preferred_minimum_pattern_occurrences",30)),
         "missing_datasets":missing,"results":rows}
