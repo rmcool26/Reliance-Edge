@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse, csv, gzip, hashlib, json, sqlite3
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import sys
 
@@ -58,7 +59,7 @@ def export_and_backup(day:str)->dict:
 
 def main():
     p=argparse.ArgumentParser(description="Export daily V2 option quotes and create a consistent SQLite backup")
-    p.add_argument("--date",default=date.today().isoformat(),help="IST capture date YYYY-MM-DD")
+    p.add_argument("--date",default=datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(),help="IST capture date YYYY-MM-DD")
     args=p.parse_args()
     result=export_and_backup(args.date)
     print(json.dumps(result,indent=2))
