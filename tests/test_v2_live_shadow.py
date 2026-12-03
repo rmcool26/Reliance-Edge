@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, _news_gate_passes, run_shadow_scan
+from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, _market_segment_status, _news_gate_passes, _recent_confirmed_events, run_shadow_scan
 from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -66,7 +66,7 @@ class LiveShadowTests(unittest.TestCase):
             "gates":{"pattern":True,"verified_news":False},"paper_entry_eligible":False,
             "reasons":["News gate blocked."],"entry_trigger":"Wait for approved live feed.",
         })
-        self.assertEqual(row["Decision"],"SETUP WATCH — NOT APPROVED")
+        self.assertEqual(row["Decision"],"SETUP WATCH")
         self.assertEqual(row["Option SL"],"NOT VALIDATED")
         self.assertEqual(row["Option target"],"NOT VALIDATED")
         self.assertEqual(row["Gate status"],"BLOCKED")
@@ -219,6 +219,32 @@ class LiveShadowTests(unittest.TestCase):
         self.assertIn("ABOVE_VWAP",row["VWAP / location"])
         self.assertIn("BULLISH",row["Momentum / RVOL"])
         self.assertIn("1385.0",row["5m close / time"])
+
+
+    def test_five_minute_entry_pattern_requires_next_completed_bar_confirmation(self):
+        import pandas as pd
+        bars=pd.DataFrame([
+            {"ts":"2026-12-03T03:45:00Z","open":100.0,"high":102.0,"low":99.0,"close":99.5,"volume":1000},
+            {"ts":"2026-12-03T03:50:00Z","open":99.0,"high":103.0,"low":98.5,"close":102.5,"volume":1800},
+            {"ts":"2026-12-03T03:55:00Z","open":102.5,"high":104.5,"low":102.0,"close":104.0,"volume":1600},
+        ])
+        now=datetime(2026,12,3,9,36,tzinfo=IST)
+        confirmed=_recent_confirmed_events(bars,5,now,10)
+        self.assertTrue(any(e.pattern=="BULLISH_ENGULFING" and e.direction=="BULLISH" for e,_ in confirmed))
+
+    def test_fifteen_minute_analysis_and_identified_finding_are_visible(self):
+        row=build_overview_row({
+            "symbol":"RELIANCE","directional_bias":"BULLISH",
+            "trend15_label":"Bullish: close > EMA20 > EMA50",
+            "analysis_pattern":{"pattern":"BULLISH_ENGULFING","direction":"BULLISH","status":"CONFIRMED"},
+            "pattern":{"pattern":"HAMMER","direction":"BULLISH","status":"CONFIRMED","confirmation_at":"2026-12-03T09:40:00+05:30"},
+            "news":{"event_class":"UNVERIFIED_ORDER_WIN","title":"Reliance wins new order","verified":False},
+            "identified_findings":["15m Bullish EMA trend","15m BULLISH_ENGULFING","5m HAMMER confirmed","News UNVERIFIED_ORDER_WIN"],
+        })
+        self.assertIn("BULLISH_ENGULFING",row["15m Analysis"])
+        self.assertIn("HAMMER",row["5m Entry"])
+        self.assertIn("UNVERIFIED_ORDER_WIN",row["Identified finding"])
+        self.assertEqual(row["Decision"],"SETUP WATCH")
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
