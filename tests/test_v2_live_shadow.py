@@ -172,12 +172,12 @@ class LiveShadowTests(unittest.TestCase):
         from v2.storage import ResearchStore
         with tempfile.TemporaryDirectory() as d:
             store=ResearchStore(str(Path(d)/"research.db"))
-            store.save_market_feed_event("CONNECTED","socket opened")
+            store.save_market_feed_event("CONNECTED","socket opened","2026-12-03T04:00:00+00:00")
             store.save_market_feed_event("MARKET_INFO",json.dumps({
                 "marketInfo":{"segmentStatus":{"NSE_FO":"NORMAL_OPEN"}}
-            }))
-            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,tzinfo=IST))
-            self.assertEqual(status,"NORMAL_OPEN")
+            }),"2026-12-03T04:00:01+00:00")
+            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,3,tzinfo=IST))
+            self.assertEqual(status,"NORMAL_OPEN",reason)
 
     def test_market_segment_rejects_old_or_stopped_feed_state(self):
         import tempfile, json
@@ -185,12 +185,12 @@ class LiveShadowTests(unittest.TestCase):
         from v2.storage import ResearchStore
         with tempfile.TemporaryDirectory() as d:
             store=ResearchStore(str(Path(d)/"research.db"))
-            store.save_market_feed_event("CONNECTED","old socket")
+            store.save_market_feed_event("CONNECTED","old socket","2026-12-03T04:00:00+00:00")
             store.save_market_feed_event("MARKET_INFO",json.dumps({
                 "marketInfo":{"segmentStatus":{"NSE_FO":"NORMAL_OPEN"}}
-            }))
-            store.save_market_feed_event("STOPPED","collector stopped")
-            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,tzinfo=IST))
+            }),"2026-12-03T04:00:01+00:00")
+            store.save_market_feed_event("STOPPED","collector stopped","2026-12-03T04:00:02+00:00")
+            status,reason=_market_segment_status(store,datetime(2026,12,3,9,30,3,tzinfo=IST))
             self.assertIsNone(status)
             self.assertIn("STOPPED",reason)
 
