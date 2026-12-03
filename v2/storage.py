@@ -63,6 +63,25 @@ class ResearchStore:
         for name,sql_type in additions.items():
             if name not in existing:
                 con.execute(f"ALTER TABLE forward_option_quotes ADD COLUMN {name} {sql_type}")
+        # Legacy V2 snapshots created before market-hour controls are retained but labelled.
+        rows=con.execute("SELECT id,observed_at FROM forward_option_quotes WHERE session_status IN ('UNKNOWN','') OR session_status IS NULL").fetchall()
+        for row in rows:
+            try:
+                stamp=datetime.fromisoformat(str(row["observed_at"]).replace("Z","+00:00"))
+                if stamp.tzinfo is None:
+                    stamp=stamp.replace(tzinfo=timezone.utc)
+                local=stamp.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Kolkata"))
+                if local.weekday()>=5:
+                    label="WEEKEND_LEGACY"
+                elif local.time().replace(tzinfo=None)<datetime.strptime("09:15","%H:%M").time():
+                    label="PREMARKET_LEGACY"
+                elif local.time().replace(tzinfo=None)>=datetime.strptime("15:45","%H:%M").time():
+                    label="AFTER_HOURS_LEGACY"
+                else:
+                    label="LEGACY_TIME_WINDOW_ONLY"
+                con.execute("UPDATE forward_option_quotes SET session_status=?,quote_timestamp_basis='LOCAL_CAPTURE_ONLY' WHERE id=?",(label,row["id"]))
+            except Exception:
+                con.execute("UPDATE forward_option_quotes SET session_status='LEGACY_TIME_UNPARSED' WHERE id=?",(row["id"],))
 
     @contextmanager
     def connect(self):
