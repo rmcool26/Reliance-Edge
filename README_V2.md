@@ -21,8 +21,9 @@ Frozen choices: five-stock universe; intraday long options; 5-minute entry; 15-m
 - Historical OHLCV validation report (`scripts/validate_history_v2.py`) flags data-quality anomalies for manual exchange-calendar review.
 - Invalid OHLC fails closed; multi-candle patterns cannot form across session boundaries.
 - Research-only data preparation (`scripts/prepare_research_history_v2.py`) preserves raw files and excludes whole affected intraday sessions in prepared copies.
-- Chronological train/validation/locked-test underlying proxy runner (`scripts/walk_forward_v2.py`).
-- Option-premium stop/target replay grid (`scripts/backtest_option_premiums_v2.py`) using only V3 regular-session timestamps, ask entries, bid exits and unresolved missing quotes.
+- Chronological train/validation/locked-test underlying proxy runner (`scripts/walk_forward_v2.py`), using the configured V2 cost bps unless explicitly overridden.
+- The per-stock shadow overview computes completed 5m VWAP/EMA/relative-volume and 15m/daily context even when no fresh candle pattern exists; no-pattern rows remain NO TRADE.
+- Option-premium stop/target replay grid (`scripts/backtest_option_premiums_v2.py`) using only V3 regular-session timestamps, ask entries, bid exits, one-lot depth and unresolved missing/stale exits.
 - Dashboard panels for feed health, per-instrument stream coverage, walk-forward results and option-premium grid. The monitor automatically refreshes every 10 seconds using the same Streamlit fragment mechanism as V1; no manual refresh button is required.
 - Cached Upstox quarterly income statement and key ratios displayed as non-intraday fundamental context.
 - Conservative primary-source headline event classifier; external publisher headlines remain manual-review only and news is never labelled fact-verified.
