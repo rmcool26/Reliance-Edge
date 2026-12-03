@@ -11,6 +11,10 @@ def enrich_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
     x=x.reset_index(drop=True)
     for col in required: x[col]=pd.to_numeric(x[col],errors="coerce")
     x=x.dropna(subset=["open","high","low","close","volume"]).reset_index(drop=True)
+    malformed=(x.high < x[["open","close","low"]].max(axis=1)) | (x.low > x[["open","close","high"]].min(axis=1))
+    if bool(malformed.any()):
+        examples=x.loc[malformed, [c for c in ("ts","open","high","low","close") if c in x.columns]].head(5).to_dict("records")
+        raise ValueError(f"Malformed OHLC bars detected ({int(malformed.sum())}); quarantine affected session(s) before research. Examples: {examples}")
     x["ema9"]=x.close.ewm(span=9,adjust=False).mean()
     x["ema21"]=x.close.ewm(span=21,adjust=False).mean()
     x["ema20"]=x.close.ewm(span=20,adjust=False).mean()
