@@ -172,7 +172,12 @@ def _news_evidence(api,symbol,now):
         return {"verified":False,"source_domain_approved":False,"primary_source_classified":False,
                 "score":None,"title":None,"source":None,"published_at":None,"event_class":"UNAVAILABLE",
                 "reason":"No recent instrument-mapped HTTPS headline in Upstox News API response within the configured age window."}
-    published,title,summary,url,source,source_class,primary,classified=max(candidates,key=lambda x:x[0])
+    # Prefer a directionally classified primary issuer/exchange source over a newer third-party
+    # headline. If no such primary item exists, show the latest instrument-mapped publisher item
+    # for manual review, but it cannot pass the hybrid catalyst gate.
+    primary_candidates=[x for x in candidates if x[6] and x[7].get("classified")]
+    selected=max(primary_candidates or candidates,key=lambda x:x[0])
+    published,title,summary,url,source,source_class,primary,classified=selected
     primary_classified=bool(primary and classified["classified"])
     return {"verified":False,"source_domain_approved":bool(primary),
             "primary_source_classified":primary_classified,
