@@ -112,17 +112,21 @@ def _news_evidence(api,symbol,now):
         issuer=any(host==d or host.endswith("."+d) for d in ISSUER_DOMAINS.get(symbol,set()))
         exchange=any(host==d or host.endswith("."+d) for d in EXCHANGE_DOMAINS)
         publisher=any(host==d or host.endswith("."+d) for d in PUBLISHER_DOMAINS)
-        if not (issuer or exchange or publisher): continue
-        source_class="ISSUER_DOMAIN_ONLY" if issuer else "EXCHANGE_DOMAIN_ONLY" if exchange else "UPSTOX_PUBLISHER_ONLY"
+        # Upstox has already mapped the article to this instrument. Display recent HTTPS publisher
+        # links even when the destination is a third-party media site; only issuer/exchange domains
+        # count as primary-source provenance, and none is called factual verification here.
+        if urlparse(url).scheme.lower()!="https" or not host: continue
+        source_class="ISSUER_DOMAIN_ONLY" if issuer else "EXCHANGE_DOMAIN_ONLY" if exchange else "EXTERNAL_PUBLISHER_VIA_UPSTOX"
         candidates.append((published,title,url,item.get("source") or host,source_class,issuer or exchange))
     if not candidates:
         return {"verified":False,"source_domain_approved":False,"score":None,"title":None,"source":None,
-                "published_at":None,"reason":"No recent instrument-mapped headline from an issuer, exchange or Upstox publisher in the last six hours."}
+                "published_at":None,"reason":"No recent instrument-mapped HTTPS headline in the Upstox News API response in the last six hours."}
     published,title,url,source,source_class,domain_approved=max(candidates,key=lambda x:x[0])
     return {"verified":False,"source_domain_approved":bool(domain_approved),"source_class":source_class,
             "score":None,"title":title,"source":source,"url":url,"published_at":published.isoformat(),
             "age_minutes":round((now-published).total_seconds()/60,1),
-            "reason":"Headline surfaced for manual review. Source/domain provenance is not factual verification, event classification or validated directional sentiment; hybrid news gate remains blocked."}
+            "event_class":"UNCLASSIFIED","materiality":"UNASSESSED","sentiment":"UNASSESSED",
+            "reason":"Headline surfaced by the instrument-mapped Upstox News API for manual review. Publisher/domain provenance is not factual verification or validated event classification; hybrid news gate remains blocked."}
 
 
 def _select_option(api,symbol,underlying_key,side,spot,cfg,today,store,now):
