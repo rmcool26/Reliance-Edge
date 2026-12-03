@@ -82,7 +82,7 @@ class LiveShadowTests(unittest.TestCase):
             "published_at":"2026-12-03T09:45:00+05:30","source":"Upstox"}])
         result=_news_evidence(api,"RELIANCE",now)
         self.assertFalse(result["verified"])
-        self.assertEqual(result["source_class"],"UPSTOX_PUBLISHER_ONLY")
+        self.assertEqual(result["source_class"],"EXTERNAL_PUBLISHER_VIA_UPSTOX")
         self.assertIsNone(result["score"])
 
     def test_fresh_v3_feed_quote_passes_age_gate(self):
