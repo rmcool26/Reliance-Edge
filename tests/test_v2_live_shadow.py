@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from v2.live_shadow import _completed, _news_evidence, run_shadow_scan
+from v2.live_shadow import _completed, _news_evidence, _fresh_feed_quote, run_shadow_scan
 from v2.decision_summary import build_overview_row, build_overview
 
 IST=ZoneInfo("Asia/Kolkata")
@@ -41,7 +41,8 @@ class LiveShadowTests(unittest.TestCase):
         result=_news_evidence(api,"RELIANCE",now)
         self.assertTrue(result["source_domain_approved"])
         self.assertFalse(result["verified"])
-        self.assertGreater(result["score"],0)
+        self.assertIsNone(result["score"])
+        self.assertEqual(result["source_class"],"ISSUER_DOMAIN_ONLY")
 
     def test_unknown_news_domain_is_not_source_verified(self):
         now=datetime(2026,12,3,10,0,tzinfo=IST)
@@ -73,6 +74,54 @@ class LiveShadowTests(unittest.TestCase):
         frame=build_overview([])
         self.assertEqual(list(frame["Stock"]),["RELIANCE","HDFCBANK","TMPV","INFY","DIVISLAB"])
         self.assertTrue((frame["Decision"]=="NO CURRENT SCAN").all())
+
+
+    def test_publisher_news_is_displayed_but_not_called_verified(self):
+        now=datetime(2026,12,3,10,0,tzinfo=IST)
+        api=FakeNewsApi([{"title":"Reliance related market update","url":"https://upstox.com/news/market/article-1/",
+            "published_at":"2026-12-03T09:45:00+05:30","source":"Upstox"}])
+        result=_news_evidence(api,"RELIANCE",now)
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["source_class"],"UPSTOX_PUBLISHER_ONLY")
+        self.assertIsNone(result["score"])
+
+    def test_fresh_v3_feed_quote_passes_age_gate(self):
+        import tempfile
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_tick({"instrument_key":"NSE_EQ|TEST",
+                "received_at":"2026-12-03T04:00:00+00:00",
+                "current_ts":"2026-12-03T04:00:00+00:00","ltp":100})
+            now=datetime(2026,12,3,9,30,3,tzinfo=IST)
+            row,reason=_fresh_feed_quote(store,"NSE_EQ|TEST",now,5)
+            self.assertIsNotNone(row)
+            self.assertEqual(row["ltp"],100)
+
+    def test_stale_v3_feed_quote_is_rejected(self):
+        import tempfile
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            store.save_market_feed_tick({"instrument_key":"NSE_EQ|TEST",
+                "received_at":"2026-12-03T03:59:00+00:00",
+                "current_ts":"2026-12-03T03:59:00+00:00","ltp":100})
+            now=datetime(2026,12,3,9,30,3,tzinfo=IST)
+            row,reason=_fresh_feed_quote(store,"NSE_EQ|TEST",now,5)
+            self.assertIsNone(row)
+            self.assertIn("stale",reason.lower())
+
+    def test_missing_v3_feed_quote_is_rejected(self):
+        import tempfile
+        from pathlib import Path
+        from v2.storage import ResearchStore
+        with tempfile.TemporaryDirectory() as d:
+            store=ResearchStore(str(Path(d)/"research.db"))
+            row,reason=_fresh_feed_quote(store,"NSE_EQ|MISSING",datetime(2026,12,3,9,30,tzinfo=IST),5)
+            self.assertIsNone(row)
+            self.assertIn("No V3",reason)
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
