@@ -46,12 +46,6 @@ def read_archive(db_path:str):
         """,con)
     return total,by_symbol,quality,latest
 
-try:
-    total,by_symbol,quality,latest=read_archive(str(DB))
-except Exception as exc:
-    st.error(f"Unable to read the V2 archive: {type(exc).__name__}: {exc}")
-    st.stop()
-
 @st.cache_data(ttl=3)
 def read_feed_health(db_path:str):
     with sqlite3.connect(db_path,timeout=10) as con:
