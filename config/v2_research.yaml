@@ -41,3 +41,19 @@ risk:
   max_premium_per_trade_inr: 0
   max_daily_loss_inr: 0
   note: "Zero means not configured; paper entry must remain blocked."
+
+option_filters:
+  preferred_delta_min: 0.35
+  preferred_delta_max: 0.65
+  minimum_option_volume: 100
+  minimum_option_oi: 1000
+  maximum_spread_pct: 0.025
+  minimum_top_book_qty_lots: 1
+  maximum_live_quote_age_seconds: 5
+  maximum_underlying_feed_age_seconds: 5
+  maximum_market_feed_age_seconds: 5
+session:
+  no_entry_before: "09:30"
+  no_new_entry_after: "14:45"
+  force_exit_at: "15:20"
+  max_position_duration_minutes: 60
