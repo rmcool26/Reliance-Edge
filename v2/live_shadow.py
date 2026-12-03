@@ -89,7 +89,7 @@ def _news_evidence(api, symbol, now):
     try:
         items = api.market_news(api._v2_symbol_keys[symbol])
     except Exception as exc:
-        return {"verified": False, "score": None, "title": None, "source": None,
+        return {"verified": False, "source_domain_approved": False, "score": None, "title": None, "source": None,
                 "published_at": None, "reason": f"News retrieval failed: {type(exc).__name__}: {exc}"}
     allowed = OFFICIAL_DOMAINS.get(symbol, set()) | EXCHANGE_DOMAINS
     candidates = []
@@ -113,12 +113,12 @@ def _news_evidence(api, symbol, now):
         if score:
             candidates.append((published, score, title, item.get("source"), url))
     if not candidates:
-        return {"verified": False, "score": None, "title": None, "source": None,
+        return {"verified": False, "source_domain_approved": False, "score": None, "title": None, "source": None,
                 "published_at": None, "reason": "No recent (6h), directionally classifiable company/exchange-origin headline."}
     published, score, title, source, url = max(candidates, key=lambda x: x[0])
-    return {"verified": True, "score": score, "title": title, "source": source,
+    return {"verified": False, "source_domain_approved": True, "score": score, "title": title, "source": source,
             "published_at": published.isoformat(), "url": url,
-            "reason": "Recent headline from an issuer/exchange domain; deterministic keyword polarity, not an NLP fact-check."}
+            "reason": "Issuer/exchange-domain headline found. Domain provenance is not factual verification or a validated catalyst classification; news gate remains BLOCKED."}
 
 
 def _select_option(api, symbol, underlying_key, side, spot, cfg, today):
@@ -144,6 +144,7 @@ def _select_option(api, symbol, underlying_key, side, spot, cfg, today):
             bid, ask = float(bid), float(ask)
             delta = float(greeks.get("delta"))
             volume, oi = int(md.get("volume") or 0), int(md.get("oi") or 0)
+            bid_qty, ask_qty = int(md.get("bid_qty") or 0), int(md.get("ask_qty") or 0)
             strike = float(row.get("strike_price"))
         except (TypeError, ValueError):
             continue
@@ -160,17 +161,20 @@ def _select_option(api, symbol, underlying_key, side, spot, cfg, today):
                     if c.get("instrument_key") == key and c.get("lot_size")), None)
         if not lot:
             continue
+        if ask_qty < lot or bid_qty < lot:
+            continue
         premium = ask * lot
         choices.append((abs(strike - spot), spread, {
             "trading_symbol": opt.get("trading_symbol"), "instrument_key": key,
             "expiry": expiry, "strike": strike, "option_type": "CE" if side == "BULLISH" else "PE",
-            "bid": bid, "ask": ask, "spread_pct": spread, "delta": delta,
-            "volume": volume, "oi": oi, "lot_size": lot, "premium_per_lot_inr": round(premium, 2),
+            "bid": bid, "ask": ask, "bid_qty": bid_qty, "ask_qty": ask_qty,
+            "spread_pct": spread, "delta": delta, "volume": volume, "oi": oi,
+            "lot_size": lot, "premium_per_lot_inr": round(premium, 2),
             "iv": greeks.get("iv"), "theta": greeks.get("theta"), "gamma": greeks.get("gamma"),
             "vega": greeks.get("vega"),
         }))
     if not choices:
-        return None, "No contract passed bid/ask, spread, volume, OI and delta filters."
+        return None, "No contract passed bid/ask, spread, volume, OI, delta and one-lot top-of-book quantity filters."
     return min(choices, key=lambda x: (x[0], x[1]))[2], "Nearest eligible near-ATM contract."
 
 
@@ -205,7 +209,11 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
     name = symbol_cfg.get("name", symbol)
     result = {"symbol": symbol, "company": name, "decision": "NO TRADE",
               "directional_bias": "NO CLEAR BIAS", "candidate": None, "score": None,
-              "pattern": None, "news": None, "option": None, "gates": {}, "reasons": []}
+              "pattern": None, "news": None, "option": None, "gates": {}, "reasons": [],
+              "underlying": None, "trend15_label": "UNAVAILABLE", "daily_trend_label": "UNAVAILABLE",
+              "entry_trigger": "NOT AVAILABLE", "option_stop_loss": None, "option_target": None,
+              "quantity": None, "max_loss_inr": None, "risk_reward": None,
+              "paper_entry_eligible": False, "signal_expires_at": None}
     try:
         exact = api.search_instrument(symbol, exchanges="NSE", segments="EQ", records=30)
         equity = next((r for r in exact if str(r.get("trading_symbol", "")).upper() == symbol
@@ -215,6 +223,17 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
             return result
         key = equity["instrument_key"]
         api._v2_symbol_keys[symbol] = key
+        stock_quote = api.quote(key)
+        stock_ltt = _timestamp(stock_quote.get("last_trade_time") or stock_quote.get("timestamp"))
+        if not stock_ltt or (now - stock_ltt).total_seconds() < -5 or (now - stock_ltt).total_seconds() > 90:
+            result["reasons"].append("Underlying quote missing or older than 90 seconds.")
+            result["gates"]["underlying_quote_fresh"] = False
+            return result
+        spot = float(stock_quote.get("last_price") or 0)
+        if spot <= 0:
+            result["reasons"].append("Underlying spot quote invalid.")
+            return result
+        result["underlying"] = {"spot": spot, "last_trade_time": stock_ltt.isoformat(), "quote_source": "Upstox REST; timestamp parsed from underlying quote"}
         start = now.date() - timedelta(days=28)
         daily_start = now.date() - timedelta(days=180)
         raw5 = api.candles_range(key, start, now.date(), interval=5)
@@ -236,7 +255,8 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         events = [e for e in detect_patterns(local5) if e.status == "CONFIRMED" and e.direction in ("BULLISH", "BEARISH")]
         fresh_events = []
         for event in events:
-            confirmed_at = _timestamp(event.confirmation_time)
+            confirmation_bar_open = _timestamp(event.confirmation_time)
+            confirmed_at = confirmation_bar_open + timedelta(minutes=5) if confirmation_bar_open else None
             if confirmed_at and 0 <= (now - confirmed_at).total_seconds() <= 10 * 60:
                 fresh_events.append(event)
         if not fresh_events:
@@ -248,19 +268,35 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         result["directional_bias"] = direction
         result["pattern"] = event.to_dict()
         trend15, trend15_reason = _trend(b15)
+        result["trend15_label"] = trend15_reason
         daily_frame = bd.copy()
         daily_frame["ts"] = pd.to_datetime(daily_frame.ts, utc=True, errors="coerce")
         daily_frame = daily_frame[pd.to_datetime(daily_frame.ts, utc=True).dt.tz_convert(IST).dt.date < now.date()]
         daily_trend, daily_reason = _trend(daily_frame) if len(daily_frame) >= 55 else (0, "Insufficient completed daily history")
+        result["daily_trend_label"] = daily_reason
         latest5 = enrich_ohlcv(b5).iloc[-1]
+        latest5_open = pd.to_datetime(latest5.ts, utc=True).to_pydatetime()
+        latest5_close = latest5_open + timedelta(minutes=5)
+        latest5_close_ist = latest5_close.astimezone(IST)
+        if (now - latest5_close_ist).total_seconds() < -2 or (now - latest5_close_ist).total_seconds() > 10 * 60:
+            result["reasons"].append("Latest completed 5m candle is missing or older than 10 minutes.")
+            result["gates"]["five_minute_candle_fresh"] = False
+            return result
+        result["underlying"]["latest_5m_close_time"] = latest5_close_ist.isoformat()
         price_loc = 1 if latest5.close > latest5.vwap else -1 if latest5.close < latest5.vwap else 0
         momentum = 1 if latest5.ema9 > latest5.ema21 and latest5.close > latest5.ema9 else -1 if latest5.ema9 < latest5.ema21 and latest5.close < latest5.ema9 else 0
         relvol = min(1.0, max(0.0, (float(latest5.relative_volume) - 0.8) / 1.0)) if pd.notna(latest5.relative_volume) else 0.0
         news = _news_evidence(api, symbol, now)
         result["news"] = news
-        option, option_reason = _select_option(api, symbol, key, direction, float(latest5.close), cfg, now.date())
+        option, option_reason = _select_option(api, symbol, key, direction, spot, cfg, now.date())
+        if option is not None:
+            option["local_capture_at"] = now.isoformat()
+            option["quote_timestamp_basis"] = "REST response capture time only; per-contract exchange quote time unavailable"
         result["option"] = option
-        result["candidate"] = "BUY CE" if direction == "BULLISH" else "BUY PE"
+        result["candidate"] = "CE candidate (watch only)" if direction == "BULLISH" else "PE candidate (watch only)"
+        result["entry_trigger"] = "Next completed 5m confirmation already observed; no entry until live V3 quote and all release gates pass."
+        event_confirmation_open = _timestamp(event.confirmation_time)
+        result["signal_expires_at"] = (event_confirmation_open + timedelta(minutes=15)).isoformat() if event_confirmation_open else None
         paper = cfg.get("paper", {})
         risk_cfg = cfg.get("risk", {})
         release_cfg = cfg.get("release", {})
@@ -297,10 +333,15 @@ def analyse_symbol(api, symbol_cfg, cfg, market, now, holidays):
         if not daily_ok: result["reasons"].append("Previous completed daily trend does not align.")
         if not market_ok: result["reasons"].append("NIFTY/VIX market-context gate failed.")
         if not risk_ok: result["reasons"].append("Risk limits are not configured; maximum premium and daily loss must be positive INR amounts.")
-        result["decision"] = "WATCH CE" if direction == "BULLISH" else "WATCH PE"
+        result["decision"] = "SETUP WATCH — NOT TRADE READY"
         # V2 has no approved paper-position executor; no paper entry or broker order can be sent.
         result["paper_entry_eligible"] = False
         result["paper_signal_enabled"] = paper_signal_enabled
+        result["option_stop_loss"] = "NOT VALIDATED — no options premium exit model approved"
+        result["option_target"] = "NOT VALIDATED — no options premium exit model approved"
+        result["quantity"] = "NOT APPROVED — risk budget not configured"
+        result["max_loss_inr"] = "NOT APPROVED"
+        result["risk_reward"] = "NOT APPROVED"
         result["research_release_status"] = "BLOCKED — V2 historical and option-premium acceptance gates not approved"
         return result
     except Exception as exc:
