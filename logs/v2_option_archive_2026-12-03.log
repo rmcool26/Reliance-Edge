@@ -5,3 +5,18 @@
 2026-12-03 08:51:34,532 INFO [resolve] DIVISLAB: NSE_EQ|INE361B01024 expiry=2026-12-29 contracts=220
 2026-12-03 08:51:34,577 INFO [start] symbols=RELIANCE,HDFCBANK,TMPV,INFY,DIVISLAB interval=30.0s mode=NSE_SESSION_ONLY session=09:15-15:45 IST
 2026-12-03 08:51:34,578 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:52:04,579 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:52:34,580 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:53:04,581 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:53:34,582 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:54:04,582 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:54:34,583 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:55:04,585 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:55:35,222 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:56:05,224 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:56:35,225 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:57:05,226 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:57:35,228 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:58:05,229 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:58:35,229 INFO [session] waiting for market open; next check in 30s
+2026-12-03 08:59:05,230 INFO [session] waiting for market open; next check in 30s
