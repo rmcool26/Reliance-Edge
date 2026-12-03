@@ -21,7 +21,7 @@ def main():
         now=datetime.now(IST)
         report=run_shadow_scan(now=now)
         print(json.dumps(report,indent=2,default=str))
-        if args.once or report["market_state"] not in ("OPEN", "OPENING_WAIT"):
+        if args.once or report["market_state"] not in ("OPEN", "OPENING_WAIT", "FEED_NOT_READY"):
             break
         time.sleep(args.interval)
 
